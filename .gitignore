@@ -22,3 +22,16 @@ Thumbs.db
 
 # Ignore datasets
 data/raw/
+
+# Test / tooling caches
+.pytest_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+*.egg-info/
+build/
+dist/
+
+# Generated pipeline outputs (keep the folder)
+data/processed/*
+!data/processed/.gitkeep
