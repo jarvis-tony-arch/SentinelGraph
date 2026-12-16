@@ -1,7 +1,8 @@
 """Generate a small synthetic dataset in the LANL auth/redteam format.
 
-The real LANL dataset is ~70 GB uncompressed, so this script produces a
-lightweight, deterministic stand-in for demos, tests and CI. It contains:
+The real LANL dataset is ~70 GB uncompressed, so this module produces a
+lightweight, deterministic stand-in for demos, tests and CI (it is written to
+``tests/fixtures/``). It contains:
 
 * ordinary users with stable habits (few machines, mostly successful logons),
 * machine accounts (``C123$``) and anonymous logons,
@@ -9,14 +10,17 @@ lightweight, deterministic stand-in for demos, tests and CI. It contains:
 * red-team accounts performing lateral movement and credential guessing,
   which are written to the red-team ground-truth file.
 
+The data is designed so that the attackers are easy to find. It exercises the
+code; it is not a benchmark.
+
 Usage::
 
-    python scripts/generate_sample_data.py [--output-dir data/sample] [--seed 7]
+    sentinelgraph make-synthetic [--output-dir tests/fixtures] [--seed 7]
 """
 
-import argparse
 import gzip
 import io
+from operator import itemgetter
 from pathlib import Path
 
 import numpy as np
@@ -40,13 +44,15 @@ def _user(name: str) -> str:
     return f"{name}@{DOMAIN}"
 
 
-def generate(seed: int = 7) -> tuple[list[tuple], list[tuple]]:
+def generate(seed: int = 7) -> tuple[list[tuple[object, ...]], list[tuple[object, ...]]]:
     rng = np.random.default_rng(seed)
-    auth: list[tuple] = []
-    redteam: list[tuple] = []
+    auth: list[tuple[object, ...]] = []
+    redteam: list[tuple[object, ...]] = []
 
-    def event(t, src_u, dst_u, src_c, dst_c, auth_type, logon, orient, status):
-        auth.append((int(t), src_u, dst_u, src_c, dst_c, auth_type, logon, orient, status))
+    def event(t: object, *rest: object) -> None:
+        # rest = src_user, dst_user, src_computer, dst_computer, auth_type,
+        #        logon_type, orientation, status
+        auth.append((int(str(t)), *rest))
 
     # Ordinary and noisy users -------------------------------------------------
     for i in range(1, N_USERS + 1):
@@ -132,12 +138,12 @@ def generate(seed: int = 7) -> tuple[list[tuple], list[tuple]]:
     for name in REDTEAM_UNOBSERVED:
         redteam.append((DURATION - 10, _user(name), "C1", "C2"))
 
-    auth.sort(key=lambda row: row[0])
-    redteam.sort(key=lambda row: row[0])
+    auth.sort(key=itemgetter(0))
+    redteam.sort(key=itemgetter(0))
     return auth, redteam
 
 
-def _write_gzip(path: Path, rows: list[tuple]) -> None:
+def _write_gzip(path: Path, rows: list[tuple[object, ...]]) -> None:
     text = "\n".join(",".join(str(v) for v in row) for row in rows) + "\n"
     path.parent.mkdir(parents=True, exist_ok=True)
     buffer = io.BytesIO()
@@ -147,21 +153,14 @@ def _write_gzip(path: Path, rows: list[tuple]) -> None:
     path.write_bytes(buffer.getvalue())
 
 
-def main() -> None:
-    parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
-    parser.add_argument(
-        "--output-dir", type=Path, default=Path(__file__).resolve().parents[1] / "data" / "sample"
-    )
-    parser.add_argument("--seed", type=int, default=7)
-    args = parser.parse_args()
+def write_synthetic_dataset(output_dir: Path, seed: int = 7) -> tuple[Path, Path, int, int]:
+    """Write ``auth_synthetic.txt.gz`` and ``redteam_synthetic.txt.gz``.
 
-    auth, redteam = generate(args.seed)
-    _write_gzip(args.output_dir / "auth_sample.txt.gz", auth)
-    _write_gzip(args.output_dir / "redteam_sample.txt.gz", redteam)
-    print(
-        f"Wrote {len(auth):,} auth events and {len(redteam):,} red-team events to {args.output_dir}"
-    )
-
-
-if __name__ == "__main__":
-    main()
+    Returns the two paths and the number of auth and red-team events.
+    """
+    auth, redteam = generate(seed)
+    auth_path = Path(output_dir) / "auth_synthetic.txt.gz"
+    redteam_path = Path(output_dir) / "redteam_synthetic.txt.gz"
+    _write_gzip(auth_path, auth)
+    _write_gzip(redteam_path, redteam)
+    return auth_path, redteam_path, len(auth), len(redteam)

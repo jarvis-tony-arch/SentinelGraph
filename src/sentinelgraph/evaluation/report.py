@@ -4,7 +4,7 @@ from typing import Any
 
 import pandas as pd
 
-from src.config.settings import STATUS_FAIL
+from sentinelgraph.config.settings import STATUS_FAIL
 
 TOP_N = 10
 
@@ -13,7 +13,7 @@ def dataset_summary(df: pd.DataFrame, top_n: int = TOP_N) -> dict[str, Any]:
     """Compute descriptive statistics for a set of authentication events."""
     failed = df[df["status"] == STATUS_FAIL]
     return {
-        "total_events": int(len(df)),
+        "total_events": len(df),
         "time_range": [int(df["timestamp"].min()), int(df["timestamp"].max())],
         "unique_source_users": int(df["source_user"].nunique()),
         "unique_destination_users": int(df["destination_user"].nunique()),
@@ -101,7 +101,7 @@ def format_report(
         add(anomalies[cols].head(TOP_N).to_string(index=False))
 
     if evaluation:
-        section("Evaluation against red-team ground truth")
+        section("In-sample sanity check vs red-team labels (NOT a held-out evaluation)")
         for key, value in evaluation.items():
             if isinstance(value, float):
                 add(f"  {key:<32} {value:>10.4f}")

@@ -1,0 +1,73 @@
+# SentinelGraph developer commands.
+# Every pipeline target is a thin wrapper around the `sentinelgraph` CLI, so
+# without `make` (e.g. on Windows) you can run the same command directly.
+
+PYTHON ?= python3
+VENV   ?= .venv
+ifeq ($(OS),Windows_NT)
+  BIN := $(VENV)/Scripts
+else
+  BIN := $(VENV)/bin
+endif
+CLI := $(BIN)/sentinelgraph
+
+.DEFAULT_GOAL := help
+.PHONY: help setup lock lint format typecheck test check run-synthetic synthetic \
+        ingest features train evaluate serve dashboard clean
+
+help:  ## List targets
+	@grep -E '^[a-zA-Z_-]+:.*?## ' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*?## "}; {printf "  %-15s %s\n", $$1, $$2}'
+
+setup:  ## Create .venv and install pinned dependencies + git hooks
+	$(PYTHON) -m venv $(VENV)
+	$(BIN)/python -m pip install --upgrade pip
+	$(BIN)/python -m pip install -r requirements.lock
+	$(BIN)/python -m pip install --no-deps -e .
+	@if [ -d .git ]; then $(BIN)/pre-commit install; fi
+
+lock:  ## Re-pin all dependencies into requirements.lock (needs uv)
+	uv pip compile pyproject.toml --extra dev --universal --python-version 3.12 -o requirements.lock
+
+lint:  ## Ruff lint + format check
+	$(BIN)/ruff check .
+	$(BIN)/ruff format --check .
+
+format:  ## Auto-fix lint issues and format
+	$(BIN)/ruff check --fix .
+	$(BIN)/ruff format .
+
+typecheck:  ## mypy (strict) on src/sentinelgraph
+	$(BIN)/mypy
+
+test:  ## Tests with coverage (fails under 80%)
+	$(BIN)/pytest --cov --cov-report=term --cov-report=xml --cov-fail-under=80
+
+check: lint typecheck test  ## Everything CI runs
+
+run-synthetic:  ## Demo pipeline on the synthetic fixture
+	$(CLI) run --synthetic
+
+synthetic:  ## Regenerate the synthetic fixture
+	$(CLI) make-synthetic
+
+ingest:  ## Phase 2
+	$(CLI) ingest
+
+features:  ## Phase 4
+	$(CLI) build-features
+
+train:  ## Phase 6
+	$(CLI) train
+
+evaluate:  ## Phase 3
+	$(CLI) evaluate
+
+serve:  ## Phase 11
+	$(CLI) serve
+
+dashboard:  ## Phase 11
+	@echo "The Streamlit dashboard arrives in Phase 11." && exit 2
+
+clean:  ## Remove caches and build artefacts (keeps .venv and data)
+	rm -rf .pytest_cache .ruff_cache .mypy_cache .coverage coverage.xml htmlcov build dist src/*.egg-info
+	find . -name __pycache__ -type d -prune -not -path './$(VENV)/*' -exec rm -rf {} +

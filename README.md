@@ -1,186 +1,137 @@
 # SentinelGraph
 
-**Authentication-log threat detection for enterprise networks.**
+[![CI](https://github.com/jarvis-tony-arch/SentinelGraph/actions/workflows/ci.yml/badge.svg)](https://github.com/jarvis-tony-arch/SentinelGraph/actions/workflows/ci.yml)
+[![codecov](https://codecov.io/gh/jarvis-tony-arch/SentinelGraph/branch/main/graph/badge.svg)](https://codecov.io/gh/jarvis-tony-arch/SentinelGraph)
 
-SentinelGraph analyses Windows-style authentication events and finds compromised or
-misbehaving accounts in two complementary ways:
+**Graph-based insider-threat and lateral-movement detection on enterprise authentication logs.**
 
-1. **Rule-based alerts.** These are transparent threshold rules, such as excessive failed
-   logins, with CRITICAL, HIGH and MEDIUM severity.
-2. **Behavioural anomaly detection.** An Isolation Forest is trained on per-user behaviour
-   features, such as lateral spread, failure rate, authentication diversity and
-   cross-account use. It ranks every user by how unusual they are.
-
-Detections are then scored against **red-team ground truth**, so you can measure how well
-each approach works instead of guessing.
-
-It is built around the
+SentinelGraph is being built into a rigorously evaluated detection system for the
 [LANL *Comprehensive, Multi-Source Cyber-Security Events*](https://csr.lanl.gov/data/cyber1/)
-dataset. It also ships with a small synthetic dataset in the same format, so it runs
-out of the box.
+dataset. It will combine behavioural, graph and novelty features, unsupervised detectors,
+streaming scoring and grounded incident reports. The full plan is in
+[`docs/PROJECT_SPEC.md`](docs/PROJECT_SPEC.md), and design decisions are in
+[`docs/DESIGN.md`](docs/DESIGN.md).
 
----
+> **Results:** none yet. Headline numbers will come from the time-split evaluation
+> harness (Phase 3) run on the real LANL data. Every number will be reproducible with
+> one command. The synthetic data in this repo is for tests only and is not a benchmark.
+
+## Status
+
+| Phase | Scope | Status |
+| --- | --- | --- |
+| 0 | Audit and plan | ✅ Done |
+| 1 | Engineering foundation: package, config, CLI, tooling, CI | ✅ Done |
+| 2 | Chunked ingest to Parquet, data card | Planned |
+| 3 | Evaluation harness: time splits, baselines, confidence intervals | Planned |
+| 4 | Feature engineering and ablations | Planned |
+| 5 | Graph features, link-anomaly model, attack paths | Planned |
+| 6 | Detector suite and ensemble | Planned |
+| 7 | Explainability | Planned |
+| 8 | RAG over MITRE ATT&CK | Planned |
+| 9 | Investigation agent | Planned |
+| 10 | Streaming detection | Planned |
+| 11 | API and SOC dashboard | Planned |
+| 12 | Documentation and presentation | Planned |
 
 ## Quick start
+
+Requires Python 3.12 or newer.
 
 ```bash
 git clone https://github.com/jarvis-tony-arch/SentinelGraph.git
 cd SentinelGraph
-python -m venv .venv && source .venv/bin/activate   # Windows: .venv\Scripts\activate
-pip install -r requirements.txt
-python -m src.pipeline --sample
+make setup          # creates .venv and installs pinned dependencies
+make test           # lint-free code, tests with coverage
+make run-synthetic  # demo pipeline on the bundled synthetic data
 ```
 
-The last command runs the full pipeline on the bundled synthetic data, prints a security
-report and writes results to `data/processed/`.
-
-Example output (abridged):
-
-```
-Rule-based alerts (8)
-----------------------------------------------------------------
-  [CRITICAL] U212@DOM1                       60 failed logins
-  [CRITICAL] U101@DOM1                       48 failed logins
-  ...
-  [CRITICAL] U151@DOM1                       31 failed logins   <- benign but noisy user
-  [MEDIUM  ] U40@DOM1                         8 failed logins
-
-ML anomalies - Isolation Forest (6)
-----------------------------------------------------------------
-source_user  anomaly_score  failed_events  unique_destination_computers
-  U250@DOM1       0.776434             38                            46
-  U289@DOM1       0.766593             31                            31
-  ...
-
-Evaluation against red-team ground truth
-----------------------------------------------------------------
-  redteam_users_observed                    5
-  precision                            0.8333
-  recall                               1.0000
-  roc_auc                              1.0000
-```
-
-The noisy user `U151` trips the failed-login rule but is *not* flagged by the model,
-because the rest of its behaviour is normal. This difference is the reason for combining
-both approaches.
-
-> **Note:** the synthetic data is designed so that the attacks are easy to find. It
-> demonstrates the pipeline and is used in tests. It is **not** a benchmark. Results on
-> the real LANL data are much harder and more meaningful.
-
-## Using the real LANL dataset
-
-1. Download `auth.txt.gz` and `redteam.txt.gz` from <https://csr.lanl.gov/data/cyber1/>.
-2. Place them in `data/raw/`. This folder is git-ignored. See [`data/README.md`](data/README.md).
-3. Run on a slice of the data. The full auth log has about 1 billion events:
+Without `make` (for example on Windows):
 
 ```bash
-python -m src.pipeline --nrows 5000000
+python -m venv .venv
+.venv\Scripts\activate          # macOS/Linux: source .venv/bin/activate
+pip install -r requirements.lock
+pip install --no-deps -e .
+pytest
+sentinelgraph run --synthetic
 ```
 
-Red-team activity in LANL starts about 150,000 seconds (around 1.7 days) into the dataset.
-Small `--nrows` values may therefore contain no compromised accounts. When that happens,
-the evaluation reports `redteam_users_observed = 0`.
+## CLI
 
-## Command-line options
-
-| Option | Description |
-| --- | --- |
-| `--sample` | Use the bundled synthetic dataset in `data/sample/` |
-| `--auth-file PATH` | Authentication log (plain or compressed). Default: `data/raw/auth.txt.gz` |
-| `--redteam-file PATH` | Red-team ground truth. Default: `data/raw/redteam.txt.gz` |
-| `--no-eval` | Skip evaluation against red-team data |
-| `--nrows N` | Read only the first N events |
-| `--contamination F` | Expected anomaly proportion for the Isolation Forest (default `0.02`) |
-| `--threshold N` | Failed logins needed to raise an alert (default `5`) |
-| `--include-machine-accounts` | Keep computer (`C123$`) and `ANONYMOUS LOGON` accounts |
-| `--output-dir PATH` | Where results are written (default `data/processed/`) |
-| `--no-save` | Print the report only |
-| `-v`, `--verbose` | Debug logging |
-
-Installing the package with `pip install -e .` also provides a `sentinelgraph` command.
-
-## Outputs
-
-| File | Contents |
-| --- | --- |
-| `report.txt` | The human-readable security report |
-| `summary.json` | Dataset statistics (event counts, top users and computers, and so on) |
-| `alerts.json` | Rule-based alerts with severity |
-| `user_scores.csv` | All user features plus `anomaly_score` and `is_anomaly`, ranked |
-| `anomalies.csv` | Only the users flagged by the model |
-| `evaluation.json` | Precision, recall, F1, ROC-AUC, average precision and detected/missed users |
-| `isolation_forest.joblib` | The trained model pipeline. Reload it with `src.models.anomaly_detector.load_model` |
-
-## How it works
-
-```
-auth.txt.gz ──► parser ──► machine-account filter ──┬──► rule engine ────────► alerts
-                                                    │
-                                                    └──► user features ──► Isolation Forest ──► ranked anomalies
-                                                                                     │
-redteam.txt.gz ─────────────────────────────────────────────────────────► evaluation ◄┘
+```bash
+sentinelgraph --help
+sentinelgraph run --synthetic                   # demo pipeline on synthetic data
+sentinelgraph run --nrows 5000000               # demo pipeline on LANL data in data/raw/
+sentinelgraph run --config configs/my_exp.yaml  # use another config
+sentinelgraph make-synthetic                    # regenerate tests/fixtures/
 ```
 
-### User features
+`ingest`, `build-features`, `train`, `evaluate`, `explain`, `stream` and `serve`
+already exist. Until their phase is delivered, they exit with code 2 and say which
+phase that is.
 
-| Feature | Why it matters |
+The current `run` command is the Phase 1 demo pipeline. It loads events, raises
+failed-login alerts, builds per-user features and scores users with an Isolation
+Forest. Its red-team comparison is an **in-sample sanity check**: it scores the
+same data it trained on, so it is not a valid evaluation. Phase 3 replaces it.
+
+## Configuration
+
+Defaults live in [`configs/default.yaml`](configs/default.yaml) and are validated
+by pydantic. Override any value with another YAML file (`--config`) or an environment
+variable:
+
+```bash
+SENTINELGRAPH_MODEL__CONTAMINATION=0.05 sentinelgraph run --synthetic
+```
+
+## Data
+
+The LANL dataset requires accepting its terms, so it is not included. Download
+`auth.txt.gz` and `redteam.txt.gz` into `data/raw/`, which is git-ignored. See
+[`data/README.md`](data/README.md).
+
+## Development
+
+| Command | What it does |
 | --- | --- |
-| `total_events`, `success_events`, `failed_events` | Activity volume |
-| `failure_rate` | Password guessing, stale credentials |
-| `unique_source_computers` | Credentials used from many machines |
-| `unique_destination_computers` | **Lateral movement** |
-| `unique_authentication_types`, `unique_logon_types` | Unusual protocols, such as an NTLM fallback |
-| `cross_user_events` | Authenticating as a *different* account (credential theft) |
-| `active_time_span` | How long the account was active in the window |
-| `risk_score` | Weighted heuristic for analysts. It is not used by the model |
+| `make lint` / `make format` | ruff checks / auto-fix |
+| `make typecheck` | strict mypy on `src/sentinelgraph` |
+| `make test` | pytest with coverage; fails below 80% |
+| `make check` | everything CI runs |
+| `make lock` | re-pin `requirements.lock` (needs `uv`) |
 
-The model is a scikit-learn `Pipeline` of `log1p` → `StandardScaler` → `IsolationForest`.
-The log transform stops a few very busy accounts from dominating the heavy-tailed count
-features.
+`make setup` installs pre-commit hooks that run ruff, mypy and basic file checks
+on every commit. Changes are listed in [`CHANGELOG.md`](CHANGELOG.md).
 
 ## Project structure
 
 ```
-SentinelGraph/
-├── src/
-│   ├── config/settings.py         # paths, schemas, thresholds, model settings
-│   ├── parser/auth_parser.py      # load/validate auth and red-team logs
-│   ├── features/user_features.py  # per-user behavioural features
-│   ├── detection/rules.py         # threshold-based alerts
-│   ├── models/anomaly_detector.py # Isolation Forest train/score/save/load
-│   ├── evaluation/metrics.py      # metrics against red-team ground truth
-│   ├── reporting/summary.py       # dataset statistics and text report
-│   ├── utils/logging_utils.py
-│   └── pipeline.py                # orchestration and CLI
-├── scripts/generate_sample_data.py
-├── tests/                         # pytest suite
-├── data/
-│   ├── raw/        # LANL files (git-ignored)
-│   ├── sample/     # synthetic sample dataset
-│   └── processed/  # pipeline outputs (git-ignored)
-└── notebooks/
+src/sentinelgraph/
+├── config/      # pydantic settings, YAML loading
+├── ingest/      # log readers (chunked Parquet ingest in Phase 2)
+├── labels/      # red-team labels, evaluation only
+├── features/    # behavioural features
+├── models/      # Isolation Forest, rule-based alerts
+├── evaluation/  # metrics and reports
+├── utils/       # structured logging
+├── synthetic.py # synthetic LANL-format data generator
+├── pipeline.py  # Phase 1 demo pipeline
+└── cli.py       # `sentinelgraph` command
+configs/         # experiment YAMLs
+docs/            # spec and design notes
+tests/           # pytest suite and synthetic fixtures
 ```
 
-## Development
+## Runtimes
 
-```bash
-pip install -r requirements-dev.txt
-pytest --cov=src          # run the test suite
-ruff check . && ruff format --check .
-python scripts/generate_sample_data.py   # regenerate the (deterministic) sample data
-```
+Measured in a 4-core Linux cloud container. Each phase adds its own steps here.
 
-CI runs linting, tests on Python 3.10, 3.12 and 3.13, and a smoke run of the pipeline on
-every push and pull request.
-
-## Roadmap
-
-- Graph-based features from the user-computer authentication graph, such as degree,
-  PageRank and new-edge detection
-- Time-windowed (for example, daily) scoring instead of a single aggregate per user
-- Chunked streaming over the full billion-event auth log
-- Additional LANL sources (`proc`, `flows`, `dns`)
+| Step | Data | Time |
+| --- | --- | --- |
+| `make setup` + `make test` (fresh clone, 60 tests) | synthetic fixture | 22 s |
+| `sentinelgraph run --synthetic --no-save` | 26,819 events | 1.7 s |
 
 ## Dataset citation
 

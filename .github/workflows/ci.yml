@@ -5,25 +5,34 @@ on:
   pull_request:
 
 jobs:
-  test:
+  check:
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false
       matrix:
-        python-version: ["3.10", "3.12", "3.13"]
+        python-version: ["3.12", "3.13"]
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with:
           python-version: ${{ matrix.python-version }}
           cache: pip
-      - name: Install dependencies
-        run: pip install -r requirements-dev.txt
+          cache-dependency-path: requirements.lock
+      # Uses the same commands as a fresh clone: the Phase 1 acceptance test.
+      - name: Setup
+        run: make setup PYTHON=python
       - name: Lint
-        run: |
-          ruff check .
-          ruff format --check .
+        run: make lint
+      - name: Type check
+        run: make typecheck
       - name: Test
-        run: pytest --cov=src --cov-report=term-missing
-      - name: Smoke-run pipeline on sample data
-        run: python -m src.pipeline --sample --no-save
+        run: make test
+      - name: Smoke-run demo pipeline on synthetic data
+        run: .venv/bin/sentinelgraph run --synthetic --no-save
+      - name: Upload coverage to Codecov
+        if: matrix.python-version == '3.12'
+        uses: codecov/codecov-action@v5
+        with:
+          files: coverage.xml
+          token: ${{ secrets.CODECOV_TOKEN }}
+          fail_ci_if_error: false

@@ -35,3 +35,8 @@ dist/
 # Generated pipeline outputs (keep the folder)
 data/processed/*
 !data/processed/.gitkeep
+.mypy_cache/
+coverage.xml
+
+# Evaluation outputs
+results/

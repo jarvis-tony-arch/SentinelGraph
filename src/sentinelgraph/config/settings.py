@@ -1,0 +1,176 @@
+"""Typed configuration for SentinelGraph.
+
+Design choice: configuration lives in three layers, lowest priority first:
+
+1. defaults declared on the pydantic models below,
+2. a YAML file (``configs/default.yaml`` unless another is given),
+3. environment variables such as ``SENTINELGRAPH_MODEL__CONTAMINATION=0.05``
+   (``__`` separates nested sections).
+
+Pydantic validates every value, so a typo or out-of-range number fails at
+start-up rather than halfway through a multi-hour run. Fixed facts about the
+data (column schemas) are module constants, not configuration, because changing
+them would break parsing rather than tune behaviour.
+"""
+
+from pathlib import Path
+from typing import Any, Literal
+
+import yaml
+from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
+from pydantic_settings import BaseSettings, PydanticBaseSettingsSource, SettingsConfigDict
+
+# --------------------------------------------------------------------------- #
+# Fixed locations and schemas
+# --------------------------------------------------------------------------- #
+PROJECT_ROOT = Path(__file__).resolve().parents[3]
+DEFAULT_CONFIG_FILE = PROJECT_ROOT / "configs" / "default.yaml"
+FIXTURES_DIR = PROJECT_ROOT / "tests" / "fixtures"
+SYNTHETIC_AUTH_FILE = FIXTURES_DIR / "auth_synthetic.txt.gz"
+SYNTHETIC_REDTEAM_FILE = FIXTURES_DIR / "redteam_synthetic.txt.gz"
+
+AUTH_COLUMNS = [
+    "timestamp",
+    "source_user",
+    "destination_user",
+    "source_computer",
+    "destination_computer",
+    "authentication_type",
+    "logon_type",
+    "authentication_orientation",
+    "status",
+]
+REDTEAM_COLUMNS = ["timestamp", "user", "source_computer", "destination_computer"]
+
+STATUS_SUCCESS = "Success"
+STATUS_FAIL = "Fail"
+
+DEFAULT_MODEL_FEATURES = [
+    "total_events",
+    "success_events",
+    "failed_events",
+    "failure_rate",
+    "unique_source_computers",
+    "unique_destination_computers",
+    "unique_authentication_types",
+    "unique_logon_types",
+    "cross_user_events",
+    "active_time_span",
+]
+
+
+# --------------------------------------------------------------------------- #
+# Config sections
+# --------------------------------------------------------------------------- #
+class _Section(BaseModel):
+    # forbid: unknown keys in YAML are errors, not silently ignored typos.
+    # validate_assignment: CLI overrides are validated too.
+    model_config = ConfigDict(extra="forbid", validate_assignment=True)
+
+
+class PathsConfig(_Section):
+    """Input and output locations. Relative paths resolve against the repo root."""
+
+    # validate_default: also run the path resolver on the default values.
+    model_config = ConfigDict(extra="forbid", validate_assignment=True, validate_default=True)
+
+    raw_dir: Path = Path("data/raw")
+    processed_dir: Path = Path("data/processed")
+    auth_file: Path = Path("data/raw/auth.txt.gz")
+    redteam_file: Path = Path("data/raw/redteam.txt.gz")
+
+    @field_validator("*", mode="after")
+    @classmethod
+    def _resolve(cls, value: Path) -> Path:
+        return value if value.is_absolute() else PROJECT_ROOT / value
+
+
+class DataConfig(_Section):
+    nrows: int | None = Field(default=None, gt=0)
+    include_machine_accounts: bool = False
+
+
+class RulesConfig(_Section):
+    failed_login_threshold: int = Field(default=5, ge=1)
+    severity_thresholds: dict[str, int] = Field(
+        default_factory=lambda: {"CRITICAL": 20, "HIGH": 10, "MEDIUM": 5}
+    )
+
+
+class FeaturesConfig(_Section):
+    # Weights of the analyst-facing heuristic risk score (not used by the model).
+    risk_weights: dict[str, float] = Field(
+        default_factory=lambda: {
+            "failed_events": 5.0,
+            "failure_rate": 2.0,
+            "unique_source_computers": 3.0,
+        }
+    )
+
+
+class ModelConfig(_Section):
+    contamination: float = Field(default=0.02, gt=0, le=0.5)
+    n_estimators: int = Field(default=200, ge=1)
+    random_state: int = 42
+    features: list[str] = Field(default_factory=lambda: list(DEFAULT_MODEL_FEATURES))
+
+    @model_validator(mode="after")
+    def _known_features(self) -> "ModelConfig":
+        unknown = set(self.features) - set(DEFAULT_MODEL_FEATURES)
+        if unknown:
+            raise ValueError(f"Unknown model features: {sorted(unknown)}")
+        return self
+
+
+class LoggingConfig(_Section):
+    level: Literal["DEBUG", "INFO", "WARNING", "ERROR"] = "INFO"
+    format: Literal["text", "json"] = "text"
+
+
+class Settings(BaseSettings):
+    """Root configuration object passed through the whole pipeline."""
+
+    model_config = SettingsConfigDict(
+        env_prefix="SENTINELGRAPH_",
+        env_nested_delimiter="__",
+        extra="forbid",
+        validate_assignment=True,
+    )
+
+    paths: PathsConfig = Field(default_factory=PathsConfig)
+    data: DataConfig = Field(default_factory=DataConfig)
+    rules: RulesConfig = Field(default_factory=RulesConfig)
+    features: FeaturesConfig = Field(default_factory=FeaturesConfig)
+    model: ModelConfig = Field(default_factory=ModelConfig)
+    logging: LoggingConfig = Field(default_factory=LoggingConfig)
+
+    @classmethod
+    def settings_customise_sources(
+        cls,
+        settings_cls: type[BaseSettings],
+        init_settings: PydanticBaseSettingsSource,
+        env_settings: PydanticBaseSettingsSource,
+        dotenv_settings: PydanticBaseSettingsSource,
+        file_secret_settings: PydanticBaseSettingsSource,
+    ) -> tuple[PydanticBaseSettingsSource, ...]:
+        # Environment variables beat the YAML values passed in as init kwargs.
+        return (env_settings, init_settings)
+
+
+def load_settings(config_file: Path | None = None) -> Settings:
+    """Build :class:`Settings` from a YAML file plus environment overrides.
+
+    Args:
+        config_file: YAML file to read. Defaults to ``configs/default.yaml`` if
+            it exists; otherwise only code defaults and env vars are used.
+    """
+    path = Path(config_file) if config_file is not None else DEFAULT_CONFIG_FILE
+    data: dict[str, Any] = {}
+    if config_file is not None and not path.is_file():
+        raise FileNotFoundError(f"Config file not found: {path}")
+    if path.is_file():
+        loaded = yaml.safe_load(path.read_text(encoding="utf-8"))
+        if loaded is not None and not isinstance(loaded, dict):
+            raise ValueError(f"Config file must contain a mapping: {path}")
+        data = loaded or {}
+    return Settings(**data)

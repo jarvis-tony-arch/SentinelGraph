@@ -1,8 +1,8 @@
 import pytest
 
-from src.detection.rules import classify_severity, detect_failed_login_alerts
-from src.features.user_features import build_user_features
-from src.reporting.summary import dataset_summary, format_report
+from sentinelgraph.evaluation.report import dataset_summary, format_report
+from sentinelgraph.features.user_features import build_user_features
+from sentinelgraph.models.rules import classify_severity, detect_failed_login_alerts
 from tests.conftest import failed_rows, make_events
 
 

@@ -1,14 +1,15 @@
-"""Evaluate detections against the LANL red-team ground truth."""
+"""Compare detections with red-team ground truth.
+
+Phase 1 scope: a user-level, in-sample sanity check. The model is scored on
+the same users it was fitted on, so these numbers are NOT a held-out
+evaluation. The time-split, user-day harness with baselines and confidence
+intervals replaces this in Phase 3.
+"""
 
 from typing import Any
 
 import pandas as pd
 from sklearn.metrics import average_precision_score, roc_auc_score
-
-
-def compromised_users(redteam: pd.DataFrame) -> set[str]:
-    """Return the set of user accounts used by the red team."""
-    return set(redteam["user"].unique())
 
 
 def evaluate_detections(
@@ -19,11 +20,11 @@ def evaluate_detections(
 ) -> dict[str, Any]:
     """Compare model output with known compromised accounts.
 
-    Only red-team users that actually appear in ``scored_users`` can be
-    detected, so recall is computed against that observable subset.
+    Only red-team users that appear in ``scored_users`` can be detected, so
+    recall is computed against that observable subset.
 
     Args:
-        scored_users: Output of :func:`src.models.anomaly_detector.score_users`.
+        scored_users: Output of :func:`sentinelgraph.models.anomaly_detector.score_users`.
         redteam_users: Accounts known to be compromised.
         flagged_by_rules: Optional users flagged by rule-based alerts.
         top_k: Size of the ranked list used for ``precision_at_k``.
@@ -43,7 +44,7 @@ def evaluate_detections(
     hits_at_k = int(ranked.head(k)["source_user"].isin(redteam_users).sum())
 
     result: dict[str, Any] = {
-        "users_scored": int(len(scored_users)),
+        "users_scored": len(scored_users),
         "redteam_users_total": len(redteam_users),
         "redteam_users_observed": n_positive,
         "users_flagged": n_predicted,

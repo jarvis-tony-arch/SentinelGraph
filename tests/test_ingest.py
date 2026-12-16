@@ -2,8 +2,8 @@ import gzip
 
 import pytest
 
-from src.config.settings import AUTH_COLUMNS, REDTEAM_COLUMNS
-from src.parser.auth_parser import (
+from sentinelgraph.config.settings import AUTH_COLUMNS, REDTEAM_COLUMNS
+from sentinelgraph.ingest.readers import (
     is_machine_account,
     load_auth_events,
     load_redteam_events,

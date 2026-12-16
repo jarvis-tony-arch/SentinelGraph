@@ -1,11 +1,15 @@
-"""Loading and validation of LANL authentication and red-team logs."""
+"""Readers for LANL authentication and red-team logs.
+
+Phase 1 scope: whole-file (optionally truncated) reads into pandas. Chunked
+streaming to Parquet for the full billion-row file arrives in Phase 2.
+"""
 
 from pathlib import Path
 
 import pandas as pd
 
-from src.config.settings import AUTH_COLUMNS, REDTEAM_COLUMNS
-from src.utils.logging_utils import get_logger
+from sentinelgraph.config.settings import AUTH_COLUMNS, REDTEAM_COLUMNS
+from sentinelgraph.utils.logging_utils import fields, get_logger
 
 logger = get_logger(__name__)
 
@@ -14,9 +18,9 @@ def validate_file(path: Path) -> bool:
     """Return ``True`` if ``path`` exists and is a regular file."""
     path = Path(path)
     if path.is_file():
-        logger.info("Found input file: %s", path)
+        logger.info("input_file_found", extra=fields(path=path))
         return True
-    logger.warning("Input file not found: %s", path)
+    logger.warning("input_file_missing", extra=fields(path=path))
     return False
 
 
@@ -31,6 +35,8 @@ def _read_csv(path: Path, columns: list[str], nrows: int | None) -> pd.DataFrame
             names=columns,
             nrows=nrows,
             compression="infer",
+            # Read everything as text: LANL uses "?" for unknown values, and we
+            # want to keep those as an explicit category rather than NaN.
             dtype=str,
             keep_default_na=False,
         )
@@ -49,23 +55,28 @@ def load_auth_events(path: Path, nrows: int | None = None) -> pd.DataFrame:
     dst_computer,auth_type,logon_type,orientation,Success|Fail``.
 
     Args:
-        path: Path to a plain or compressed (``.gz``, ``.bz2``...) CSV file.
-        nrows: Optionally read only the first ``nrows`` lines. The full LANL
-            file has ~1 billion rows, so limiting this is strongly advised.
+        path: Plain or compressed (``.gz``, ``.bz2``...) CSV file.
+        nrows: Read only the first ``nrows`` lines. The full LANL file has
+            roughly a billion rows, so limit this until Phase 2's chunked ingest.
     """
     df = _read_csv(path, AUTH_COLUMNS, nrows)
-    logger.info("Loaded %d authentication events from %s", len(df), path)
+    logger.info("auth_events_loaded", extra=fields(rows=len(df), path=path))
     return df
 
 
 def load_redteam_events(path: Path) -> pd.DataFrame:
     """Load red-team ground-truth events (``time,user@domain,src,dst``)."""
     df = _read_csv(path, REDTEAM_COLUMNS, nrows=None)
-    logger.info("Loaded %d red-team events from %s", len(df), path)
+    logger.info("redteam_events_loaded", extra=fields(rows=len(df), path=path))
     return df
 
 
 def is_machine_account(users: pd.Series) -> pd.Series:
-    """Flag computer accounts (``C123$@DOM1``) and anonymous logons."""
+    """Flag computer accounts (``C123$@DOM1``) and anonymous logons.
+
+    Security rationale: these accounts authenticate automatically and in huge
+    volumes, so they drown out human behaviour; the red-team labels are human
+    user accounts.
+    """
     name = users.str.split("@").str[0]
     return name.str.endswith("$") | name.str.upper().eq("ANONYMOUS LOGON")

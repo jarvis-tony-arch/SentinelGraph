@@ -2,9 +2,11 @@ import numpy as np
 import pandas as pd
 import pytest
 
-from src.config.settings import MODEL_FEATURES
-from src.evaluation.metrics import compromised_users, evaluate_detections
-from src.models.anomaly_detector import (
+from sentinelgraph.config.settings import DEFAULT_MODEL_FEATURES as MODEL_FEATURES
+from sentinelgraph.evaluation.metrics import evaluate_detections
+from sentinelgraph.features.user_features import build_user_features
+from sentinelgraph.labels.redteam import compromised_users
+from sentinelgraph.models.anomaly_detector import (
     load_model,
     save_model,
     score_users,
@@ -95,3 +97,11 @@ def test_evaluate_detections_no_observed_redteam():
 def test_compromised_users():
     redteam = pd.DataFrame({"user": ["U1@DOM1", "U1@DOM1", "U2@DOM1"]})
     assert compromised_users(redteam) == {"U1@DOM1", "U2@DOM1"}
+
+
+def test_planted_lateral_movement_attacker_ranks_first(lateral_movement_events):
+    """The planted attacker touches many hosts; the model must rank it top."""
+    features = build_user_features(lateral_movement_events)
+    scored = score_users(train_anomaly_detector(features, contamination=0.05), features)
+    assert scored.loc[0, "source_user"] == "ATTACKER@DOM1"
+    assert scored.loc[0, "is_anomaly"]
