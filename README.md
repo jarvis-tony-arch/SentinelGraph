@@ -1,0 +1,139 @@
+# SentinelGraph
+
+[![CI](https://github.com/jarvis-tony-arch/SentinelGraph/actions/workflows/ci.yml/badge.svg)](https://github.com/jarvis-tony-arch/SentinelGraph/actions/workflows/ci.yml)
+[![codecov](https://codecov.io/gh/jarvis-tony-arch/SentinelGraph/branch/main/graph/badge.svg)](https://codecov.io/gh/jarvis-tony-arch/SentinelGraph)
+
+**Graph-based insider-threat and lateral-movement detection on enterprise authentication logs.**
+
+SentinelGraph is being built into a rigorously evaluated detection system for the
+[LANL *Comprehensive, Multi-Source Cyber-Security Events*](https://csr.lanl.gov/data/cyber1/)
+dataset. It will combine behavioural, graph and novelty features, unsupervised detectors,
+streaming scoring and grounded incident reports. The full plan is in
+[`docs/PROJECT_SPEC.md`](docs/PROJECT_SPEC.md), and design decisions are in
+[`docs/DESIGN.md`](docs/DESIGN.md).
+
+> **Results:** none yet. Headline numbers will come from the time-split evaluation
+> harness (Phase 3) run on the real LANL data. Every number will be reproducible with
+> one command. The synthetic data in this repo is for tests only and is not a benchmark.
+
+## Status
+
+| Phase | Scope | Status |
+| --- | --- | --- |
+| 0 | Audit and plan | ✅ Done |
+| 1 | Engineering foundation: package, config, CLI, tooling, CI | ✅ Done |
+| 2 | Chunked ingest to Parquet, data card | Planned |
+| 3 | Evaluation harness: time splits, baselines, confidence intervals | Planned |
+| 4 | Feature engineering and ablations | Planned |
+| 5 | Graph features, link-anomaly model, attack paths | Planned |
+| 6 | Detector suite and ensemble | Planned |
+| 7 | Explainability | Planned |
+| 8 | RAG over MITRE ATT&CK | Planned |
+| 9 | Investigation agent | Planned |
+| 10 | Streaming detection | Planned |
+| 11 | API and SOC dashboard | Planned |
+| 12 | Documentation and presentation | Planned |
+
+## Quick start
+
+Requires Python 3.12 or newer.
+
+```bash
+git clone https://github.com/jarvis-tony-arch/SentinelGraph.git
+cd SentinelGraph
+make setup          # creates .venv and installs pinned dependencies
+make test           # lint-free code, tests with coverage
+make run-synthetic  # demo pipeline on the bundled synthetic data
+```
+
+Without `make` (for example on Windows):
+
+```bash
+python -m venv .venv
+.venv\Scripts\activate          # macOS/Linux: source .venv/bin/activate
+pip install -r requirements.lock
+pip install --no-deps -e .
+pytest
+sentinelgraph run --synthetic
+```
+
+## CLI
+
+```bash
+sentinelgraph --help
+sentinelgraph run --synthetic                   # demo pipeline on synthetic data
+sentinelgraph run --nrows 5000000               # demo pipeline on LANL data in data/raw/
+sentinelgraph run --config configs/my_exp.yaml  # use another config
+sentinelgraph make-synthetic                    # regenerate tests/fixtures/
+```
+
+`ingest`, `build-features`, `train`, `evaluate`, `explain`, `stream` and `serve`
+already exist. Until their phase is delivered, they exit with code 2 and say which
+phase that is.
+
+The current `run` command is the Phase 1 demo pipeline. It loads events, raises
+failed-login alerts, builds per-user features and scores users with an Isolation
+Forest. Its red-team comparison is an **in-sample sanity check**: it scores the
+same data it trained on, so it is not a valid evaluation. Phase 3 replaces it.
+
+## Configuration
+
+Defaults live in [`configs/default.yaml`](configs/default.yaml) and are validated
+by pydantic. Override any value with another YAML file (`--config`) or an environment
+variable:
+
+```bash
+SENTINELGRAPH_MODEL__CONTAMINATION=0.05 sentinelgraph run --synthetic
+```
+
+## Data
+
+The LANL dataset requires accepting its terms, so it is not included. Download
+`auth.txt.gz` and `redteam.txt.gz` into `data/raw/`, which is git-ignored. See
+[`data/README.md`](data/README.md).
+
+## Development
+
+| Command | What it does |
+| --- | --- |
+| `make lint` / `make format` | ruff checks / auto-fix |
+| `make typecheck` | strict mypy on `src/sentinelgraph` |
+| `make test` | pytest with coverage; fails below 80% |
+| `make check` | everything CI runs |
+| `make lock` | re-pin `requirements.lock` (needs `uv`) |
+
+`make setup` installs pre-commit hooks that run ruff, mypy and basic file checks
+on every commit. Changes are listed in [`CHANGELOG.md`](CHANGELOG.md).
+
+## Project structure
+
+```
+src/sentinelgraph/
+├── config/      # pydantic settings, YAML loading
+├── ingest/      # log readers (chunked Parquet ingest in Phase 2)
+├── labels/      # red-team labels, evaluation only
+├── features/    # behavioural features
+├── models/      # Isolation Forest, rule-based alerts
+├── evaluation/  # metrics and reports
+├── utils/       # structured logging
+├── synthetic.py # synthetic LANL-format data generator
+├── pipeline.py  # Phase 1 demo pipeline
+└── cli.py       # `sentinelgraph` command
+configs/         # experiment YAMLs
+docs/            # spec and design notes
+tests/           # pytest suite and synthetic fixtures
+```
+
+## Runtimes
+
+Measured in a 4-core Linux cloud container. Each phase adds its own steps here.
+
+| Step | Data | Time |
+| --- | --- | --- |
+| `make setup` + `make test` (fresh clone, 60 tests) | synthetic fixture | 22 s |
+| `sentinelgraph run --synthetic --no-save` | 26,819 events | 1.7 s |
+
+## Dataset citation
+
+A. D. Kent, "Comprehensive, Multi-Source Cyber-Security Events," Los Alamos National
+Laboratory, 2015. doi:10.17021/1179829

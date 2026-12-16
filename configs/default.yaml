@@ -1,0 +1,48 @@
+# SentinelGraph default configuration.
+# Every key mirrors a field in src/sentinelgraph/config/settings.py, where it is
+# validated. Any value can be overridden with an environment variable, e.g.
+#   SENTINELGRAPH_MODEL__CONTAMINATION=0.05
+# Relative paths resolve against the repository root.
+
+paths:
+  raw_dir: data/raw
+  processed_dir: data/processed
+  auth_file: data/raw/auth.txt.gz
+  redteam_file: data/raw/redteam.txt.gz
+
+data:
+  nrows: null                     # null = read the whole file
+  include_machine_accounts: false # drop C123$ and ANONYMOUS LOGON accounts
+
+rules:
+  failed_login_threshold: 5
+  severity_thresholds:
+    CRITICAL: 20
+    HIGH: 10
+    MEDIUM: 5
+
+features:
+  risk_weights:                   # analyst-facing heuristic, not used by the model
+    failed_events: 5.0
+    failure_rate: 2.0
+    unique_source_computers: 3.0
+
+model:
+  contamination: 0.02
+  n_estimators: 200
+  random_state: 42
+  features:
+    - total_events
+    - success_events
+    - failed_events
+    - failure_rate
+    - unique_source_computers
+    - unique_destination_computers
+    - unique_authentication_types
+    - unique_logon_types
+    - cross_user_events
+    - active_time_span
+
+logging:
+  level: INFO
+  format: text                    # text | json

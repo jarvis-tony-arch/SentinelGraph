@@ -1,0 +1,30 @@
+# Install once with `make setup` (or `pre-commit install`). Hooks then run on
+# every commit. Run them on all files with `pre-commit run --all-files`.
+repos:
+  - repo: https://github.com/pre-commit/pre-commit-hooks
+    rev: v6.0.0
+    hooks:
+      - id: trailing-whitespace
+      - id: end-of-file-fixer
+      - id: check-yaml
+      - id: check-toml
+      - id: check-merge-conflict
+      - id: check-added-large-files
+        args: ["--maxkb=1024"]  # raw LANL data must never be committed
+  - repo: https://github.com/astral-sh/ruff-pre-commit
+    rev: v0.17.7  # keep in sync with ruff in pyproject.toml
+    hooks:
+      - id: ruff-check
+        args: ["--fix"]
+      - id: ruff-format
+  - repo: local
+    hooks:
+      # Uses the mypy from the project's virtual environment, so commit with
+      # the venv activated (or run `make typecheck`).
+      - id: mypy
+        name: mypy
+        entry: mypy
+        language: system
+        types: [python]
+        files: ^src/
+        pass_filenames: false
