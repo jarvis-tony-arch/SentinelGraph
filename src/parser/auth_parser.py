@@ -1,116 +1,71 @@
+"""Loading and validation of LANL authentication and red-team logs."""
+
+from pathlib import Path
+
 import pandas as pd
-from src.config.settings import AUTH_LOG_FILE
-from src.features.user_features import build_user_features
-from src.models.anomaly_detector import train_anomaly_detector
 
-def validate_auth_file():
-    """
-    Check whether the authentication log file exists.
-    """
+from src.config.settings import AUTH_COLUMNS, REDTEAM_COLUMNS
+from src.utils.logging_utils import get_logger
 
-    if AUTH_LOG_FILE.exists():
-        print("✅ Authentication log file found.")
-        print(f"Location : {AUTH_LOG_FILE}")
-    else:
-        print("❌ Authentication log file not found.")
-def read_sample():
-    """
-    Read the authentication log file and display a sample of the data.
-    """
-    df = pd.read_csv(AUTH_LOG_FILE,compression="gzip",nrows=10000,header=None)
-    df.columns = ["timestamp","source_user","destination_user","source_computer","destination_computer","authentication_type","logon_type","authentication_orientation","status"]
+logger = get_logger(__name__)
 
-    print("\n First 10 rows  :\n")
-    print(df.head(10))
-    print("\nData Shape:")
-    print(df.shape)
-    print("\nData Types:")
-    print(df.dtypes)
-    print("\nAuthentication Types:")
-    print(df["authentication_type"].unique())
-    print("\nLogin Status:") 
-    print(df["status"].value_counts())
+
+def validate_file(path: Path) -> bool:
+    """Return ``True`` if ``path`` exists and is a regular file."""
+    path = Path(path)
+    if path.is_file():
+        logger.info("Found input file: %s", path)
+        return True
+    logger.warning("Input file not found: %s", path)
+    return False
+
+
+def _read_csv(path: Path, columns: list[str], nrows: int | None) -> pd.DataFrame:
+    path = Path(path)
+    if not path.is_file():
+        raise FileNotFoundError(f"Input file not found: {path}")
+    try:
+        df = pd.read_csv(
+            path,
+            header=None,
+            names=columns,
+            nrows=nrows,
+            compression="infer",
+            dtype=str,
+            keep_default_na=False,
+        )
+    except pd.errors.EmptyDataError as exc:
+        raise ValueError(f"Input file is empty: {path}") from exc
+    if df.empty:
+        raise ValueError(f"Input file is empty: {path}")
+    df["timestamp"] = pd.to_numeric(df["timestamp"], errors="raise").astype("int64")
     return df
 
 
-def analyze_datasets(df):
+def load_auth_events(path: Path, nrows: int | None = None) -> pd.DataFrame:
+    """Load authentication events in the LANL ``auth.txt`` format.
+
+    Each line is ``time,src_user@domain,dst_user@domain,src_computer,
+    dst_computer,auth_type,logon_type,orientation,Success|Fail``.
+
+    Args:
+        path: Path to a plain or compressed (``.gz``, ``.bz2``...) CSV file.
+        nrows: Optionally read only the first ``nrows`` lines. The full LANL
+            file has ~1 billion rows, so limiting this is strongly advised.
     """
-    Perform basic analysis on the authentication logs.
-    """
-    print("\n" + "=" * 60)
-    print("      SentinelGraph  Security Report")
-    print("=" * 60)
-
-    print(f"\nTotal Authentication Events : {len(df)}")
-    print("-" * 40)
-    print(f"Unique Source Users      : {df['source_user'].nunique()}")
-    print(f"Unique Destination Users : {df['destination_user'].nunique()}")
-    print("\nComputer")
-    print("-" * 40)
-    print(f"Unique Source Computers    : {df['source_computer'].nunique()}")
-    print(f"Unique Destination Computers : {df['destination_computer'].nunique()}")
-    print("\nAuthentication Methods")
-    print("-" * 40)
-    print(df["authentication_type"].value_counts())
-    print("\nLogin Status")
-    print("-" * 40)
-    print(df["status"].value_counts())
-    print("\n" + "=" * 60)
-    print("\nTop 10 source users")
-    print("-" * 40)
-    print(df["source_user"].value_counts().head(10))
-    print("\nTop 10 destination users")
-    print("-" * 40)
-    print(df["destination_user"].value_counts().head(10))
-    print("\nTop 10 Source Computers")
-    print("-" * 40)
-    print(df["source_computer"].value_counts().head(10))
-    print("\nTop 10 Destination Computers")
-    print("-" * 40)
-    print(df["destination_computer"].value_counts().head(10))
-
-    print("\nTop 10 failed login Users")
-    print("-" * 40)
-    failed_logins = df[df["status"] == "Fail"]
-    print(failed_logins["source_user"].value_counts().head(10))
-    print("\nPotential Suspicious Users")
-    print("-" * 40)
-    failed_counts = failed_logins["source_user"].value_counts() 
-    suspicious_users = failed_counts[failed_counts >= 5]
-    if suspicious_users.empty:
-
-        print("No suspicious users detected.")
-    else:
-
-        for user, count in suspicious_users.items():
-           if count >= 20:
-            severity = "🔴 CRITICAL"
-
-           elif count >= 10:
-            severity = "🟠 HIGH"
-
-           else:
-            severity = "🟡 MEDIUM"
-
-            print("=" * 50)
-            print("🚨 SECURITY ALERT")
-            print(f"Severity    : {severity}")
-            print(f"User          : {user}")
-            print(f"Failed Logins : {count}")
-            print("Reason        : Exceeded failed login threshold (5)")
-
-def main():
-    print("=" * 50)
-    print("SentinelGraph - Authentication Parser")
-    print("=" * 50)
-    validate_auth_file()
-    df = read_sample()
-    analyze_datasets(df)
-    user_features = build_user_features(df)
-
-    model, scaler = train_anomaly_detector(user_features)
+    df = _read_csv(path, AUTH_COLUMNS, nrows)
+    logger.info("Loaded %d authentication events from %s", len(df), path)
+    return df
 
 
+def load_redteam_events(path: Path) -> pd.DataFrame:
+    """Load red-team ground-truth events (``time,user@domain,src,dst``)."""
+    df = _read_csv(path, REDTEAM_COLUMNS, nrows=None)
+    logger.info("Loaded %d red-team events from %s", len(df), path)
+    return df
 
-if __name__ == "__main__":
-    main()
+
+def is_machine_account(users: pd.Series) -> pd.Series:
+    """Flag computer accounts (``C123$@DOM1``) and anonymous logons."""
+    name = users.str.split("@").str[0]
+    return name.str.endswith("$") | name.str.upper().eq("ANONYMOUS LOGON")
