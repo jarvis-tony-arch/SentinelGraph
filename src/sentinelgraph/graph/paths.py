@@ -111,7 +111,9 @@ def render_path(
     path: Path,
     confirmed: set[tuple[int, str, str]] | None = None,
 ) -> Path:
-    """Draw the path: hosts left to right in order of first appearance.
+    """Draw the path: hosts left to right in order of first appearance, or,
+    when most hops leave one host (a fan-out), that host in the centre and the
+    others around it.
 
     Each arrow carries its hop number; the table under the graph gives the
     time and surprise of each hop. Hops that match red-team events are drawn
@@ -136,10 +138,21 @@ def render_path(
         for host in (src, dst):
             if host not in order:
                 order.append(host)
-    pos = {host: (i, (i % 3 - 1) * 0.6) for i, host in enumerate(order)}
+    sources = hops["src"].value_counts()
+    star = len(order) > 3 and sources.iloc[0] >= 0.6 * len(hops)
+    if star:
+        # Fan-out from one host (typical of lateral movement): that host in the
+        # centre, the others on a circle in order of first appearance.
+        hub = str(sources.index[0])
+        others = [h for h in order if h != hub]
+        angles = np.linspace(np.pi / 2, np.pi / 2 - 2 * np.pi, len(others), endpoint=False)
+        pos = {hub: (0.0, 0.0)}
+        pos.update({h: (np.cos(a), np.sin(a)) for h, a in zip(others, angles, strict=True)})
+    else:
+        pos = {host: (i, (i % 3 - 1) * 0.6) for i, host in enumerate(order)}
     graph = nx.MultiDiGraph()
     graph.add_nodes_from(order)
-    width = min(16.0, max(8.0, 0.75 * len(order)))
+    width = 10.0 if star else min(16.0, max(8.0, 0.75 * len(order)))
     fig, (ax, table_ax) = plt.subplots(
         2, 1, figsize=(width, 7), gridspec_kw={"height_ratios": [3, 2]}, facecolor="white"
     )
@@ -157,7 +170,7 @@ def render_path(
     records = [{str(k): v for k, v in rec.items()} for rec in hops.to_dict("records")]
     for i, row in enumerate(records, start=1):
         key = (row["src"], row["dst"])
-        rad = 0.15 + 0.12 * seen.get(key, 0)
+        rad = (0.0 if star else 0.15) + 0.12 * seen.get(key, 0)
         seen[key] = seen.get(key, 0) + 1
         hit = (int(row["day"]), row["src"], row["dst"]) in confirmed
         color = SERIES_COLORS[1] if hit else SERIES_COLORS[0]
