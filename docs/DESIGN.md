@@ -357,7 +357,174 @@ obvious next candidates. Each must be decided on validation.
 configurations × 5 seeds, 26 single-feature rankings, random), each on two
 splits with 1,000 bootstrap resamples.
 
-## Known limitations carried into Phase 5
+## Phase 5: graph intelligence
+
+### Graphs: daily edges, history from earlier days only
+`graph/edges.py` streams one day of Parquet at a time and groups it into
+edges `(day, user, src, dst)` with event and failure counts and first and
+last timestamps. The population matches the harness: user accounts only.
+On the real 30 days that is 4.8 M daily edges, about 125 k user-host pairs
+and 110 k host-host edges a day.
+
+`graph/builder.py` walks the days in order. For day *t* it scores the day's
+edges against a history built from days 0 to *t*−1 only, then adds the day
+to the history. A test rebuilds the tables on fewer days and checks the
+rows are identical, so no feature can see the future.
+
+Two graphs come from the history:
+- **user→host (bipartite):** which users have reached which hosts, and how
+  many distinct users each host has seen.
+- **host→host:** an edge src→dst when some user authenticated from src to
+  dst. Self-loops (56% of events: local logons) are kept for degree counts
+  but are not hops.
+
+Graph algorithms:
+- **PageRank**, recomputed daily on the weighted host→host history with a
+  scipy sparse power iteration (tested against `networkx.pagerank`). It
+  takes milliseconds for LANL's ~17 k hosts, so igraph was not needed.
+- **Louvain communities** (`networkx.louvain_communities`, seed 0) on the
+  undirected host graph. They are refreshed every 7 days, and on the first
+  day with any history, because they are the slowest step (about 4 s a day
+  on real data) and change slowly.
+- **Hubs:** the top 1% of hosts by degree (domain controllers, file
+  servers) are never used as stepping stones for 2-hop reach. Through a
+  hub, every host is two hops from every other, and the feature would mean
+  nothing.
+
+### Eight graph features per user-day
+| Feature | Meaning |
+| --- | --- |
+| `degree_change` | distinct destinations today minus the user's mean over earlier active days |
+| `new_host_edges` | host→host edges the user makes today that nobody made before |
+| `pagerank_shift` | mean log PageRank of today's destinations minus that of the user's usual destinations |
+| `new_edge_max_pagerank` | highest PageRank percentile among hosts the user reached for the first time: new paths toward central hosts |
+| `two_hop_reach_growth` | destinations reached today that were more than two non-hub hops from anywhere the user had been |
+| `community_crossings` | new edges into a Louvain community the user had never reached |
+| `link_surprise_max` | the most surprising new user→host edge today (below) |
+| `link_surprise_top3` | sum of the surprise of the user's three most surprising new edges |
+
+### Link-anomaly model: rarity × community distance × user novelty
+Every new user→host edge (a pair not seen in the user's history) gets a
+surprise score, the negative log of a product of three probabilities, each
+smoothed so it never reaches 0 or 1:
+
+```
+surprise = rarity + community + novelty
+rarity    = -log((users who reached dst + 1) / (users seen + 2))
+community = -log((user's past host-days in dst's community + α) /
+                 (user's past host-days + α·(K + 1)))      α = 1, K communities
+novelty   = -log((user's new edges after their first day + 1) /
+                 (user's edges after their first day + 2))
+```
+
+A high score is a host few people use, in a part of the network the user
+does not go to, by a user who rarely goes anywhere new. Each term is kept
+per edge, so every flag can be explained in those three words. The novelty
+term ignores each user's first active day, where every edge is new.
+
+The model has no fitted parameters and uses no labels. It is exposed to the
+harness as the ranking `graph_link_anomaly` (the user-day's
+`link_surprise_max`).
+
+### Attack-path reconstruction (`sentinelgraph attack-paths`)
+1. Flag users: a user-day in the top 50 of its day by `link_surprise_max`,
+   the harness's largest budget.
+2. Threshold: the 0.9 quantile of new-edge surprise on the days before the
+   split (day 0 is skipped: it has no history). No labels, no split data.
+3. For each flagged user, take their new edges on the flagged days with
+   surprise at or above the threshold and src ≠ dst. Keep the 25 most
+   surprising and order them by time. That is the path.
+4. Draw it: hosts in order of first appearance (or around the source host
+   when most hops leave it), numbered arrows, and a table of times and the
+   three terms.
+5. Only then, for evaluation, mark the hops that match red-team events and
+   report precision (matching hops / hops) and recall (red-team hops on the
+   flagged days that appear on the path).
+
+The report draws the 10 most suspicious flagged users and every flagged
+red-team user, so false alarms are visible next to hits.
+
+### Comparison against tabular detection (`sentinelgraph graph-evaluate`)
+Same harness, splits, seeds and bootstrap as Phases 3 and 4:
+- `tabular_if`: Isolation Forest on the 26 Phase 4 features.
+- `tabular_best_feature`: distinct source computers, the best single
+  feature on validation in Phase 4.
+- `graph_link_anomaly`: the link model above.
+- `graph_if`: Isolation Forest on the 8 graph features.
+- `if_tabular_plus_graph`: Isolation Forest on all 34.
+- `ensemble_*`: rank average. Each member's scores become within-day
+  percentile ranks, and the ensemble is their mean. Ranks make members on
+  different scales comparable, and averaging cannot be dominated by one
+  member's outliers.
+
+The method to carry forward is picked by validation PR-AUC.
+
+### Results on real data (`docs/results/phase5/`)
+PR-AUC, mean over 5 seeds (validate days 8-14 / test days 15-29):
+
+| | Validate | Test |
+| --- | ---: | ---: |
+| random | 0.0018 | 0.0003 |
+| tabular_if (26 features) | 0.0370 | 0.0029 |
+| graph_link_anomaly | 0.0437 | 0.0026 |
+| graph_if (8 graph features) | 0.0790 | 0.0030 |
+| if_tabular_plus_graph | 0.0825 | 0.0044 |
+| ensemble: link + tabular_if | 0.0896 | 0.0051 |
+| ensemble: link + best feature | 0.0964 | 0.0082 |
+| tabular_best_feature (distinct source computers) | **0.1087** | **0.0326** |
+
+What this says:
+- **The link model alone matches the tabular forest and no more:** +0.007
+  on validation (paired 95% CI −0.014 to +0.053), −0.0003 on test.
+- **Graph features help the forest on validation.** The forest on the 8
+  graph features beats the forest on the 26 tabular ones by +0.042 (CI
+  +0.014 to +0.079). Adding the link score to the tabular forest by rank
+  average gives +0.053 (CI +0.030 to +0.119). On test both gains shrink to
+  about +0.002, with intervals touching zero (95% of resamples favour the
+  ensemble).
+- **Nothing beats distinct source computers.** The best ensemble with it
+  is −0.012 on validation (CI −0.076 to +0.030) and −0.024 on test (CI
+  −0.090 to −0.001). Validation picks `tabular_best_feature` again.
+- **Single graph features:** `degree_change` holds up best on test (0.081
+  validation, 0.019 test). `link_surprise_top3` is the best graph feature
+  on validation (0.095) but drops to 0.004 on test.
+
+Why the link model fades on test: it scores only *new* user→host edges.
+On validation, 215 of the 428 distinct red-team hops are new edges for that
+user and 129 pass the path threshold. On test, only 5 of 59 are new and 2
+pass. In the later days the red team reuses access it already has, and a
+new-edge model cannot see that by construction.
+
+Attack paths, from the same flagging rule:
+- **Validate:** 17 of 91 red-team users flagged, 10 with a path. On those
+  paths, 33% of hops are red-team hops on average, and the 6 paths on
+  attack days recover 59% of that day's red-team hops on average. The best
+  path, U3635@DOM1 on day 8, has 14 hops from one source host, 10 of them
+  red-team hops, covering 91% of that user's red-team activity that day.
+  U66@DOM1 has 25 hops, 13 confirmed.
+- **Test:** 11 of 39 red-team users flagged, 5 with a path, and no path
+  hop matches a red-team event. That follows from the 2 visible hops above.
+
+So reconstruction works on real red-team users when their movement creates
+new edges (validation), and has nothing to reconstruct when it does not
+(test). A learned link-prediction model scored on every edge, not only new
+ones, is the natural next step. It needs approval (heavy dependency) and
+is listed as an open question.
+
+### Runtime (16-core, 24 GB Windows laptop)
+- Graph tables, days 0-29: 69 s, peak 1.7 GB. Most days take under 1 s;
+  days with a Louvain refresh take about 4 s.
+- `sentinelgraph graph-evaluate`, including the graph build: 7.5 minutes
+  (16 detectors, two splits, 1,000 bootstrap resamples).
+- `sentinelgraph attack-paths`: 22 s (test), 9 s (validate).
+
+## Known limitations carried into Phase 6
+- The link model sees only new user→host edges. Reused access, which is
+  most red-team activity on test, is invisible to it.
+- Louvain communities refresh weekly, so community distance lags by up to
+  6 days.
+- Paths are drawn per user. Movement split across several accounts is not
+  joined into one path.
 - The Phase 1 demo pipeline (`sentinelgraph run`) still aggregates over its
   whole input. It is kept as a demo only.
 - First-seen history starts on day 0, so day-0 novelty is inflated. Day 0

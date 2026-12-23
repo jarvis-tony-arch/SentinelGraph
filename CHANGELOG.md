@@ -4,6 +4,41 @@ All notable changes are listed here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow
 [Semantic Versioning](https://semver.org/).
 
+## [0.6.0] - Phase 5: graph intelligence
+
+### Added
+- Daily authentication edges streamed from Parquet, and time-windowed
+  user→host and host→host graphs built from earlier days only. PageRank
+  (scipy sparse, daily), Louvain communities (weekly) and hub exclusion.
+- 8 graph features per user-day: degree change, new host→host edges,
+  PageRank shift, new paths toward central hosts, 2-hop reach growth,
+  community crossings, and the top link-surprise scores.
+- An explainable link-anomaly model: each new user→host edge is scored by
+  −log(edge rarity × community distance × user novelty), with the three
+  terms kept as its explanation. No labels, no fitted parameters.
+- Attack-path reconstruction: anomalous edges of each flagged user chained
+  in time order, drawn as a graph image with a hop table, then checked
+  against red-team hops (precision and recall). The report also counts how
+  many red-team hops the link model can see at all.
+- A rank-average ensemble (mean of within-day percentile ranks).
+- `sentinelgraph build-graph`, `graph-evaluate` and `attack-paths`, with
+  `make graph`, `make graph-evaluate`, `make attack-paths` and
+  `make graph-synthetic`. CI runs the last two end to end on synthetic data.
+- `graph` config section and `paths.graph_dir`.
+- Real-data results in `docs/results/phase5/`. On validation, graph
+  features lift the Isolation Forest from 0.037 to 0.079 PR-AUC, and the
+  ensemble of link score and forest reaches 0.090. On test, the gains are
+  about +0.002. Distinct source computers is still best on both windows.
+  Attack paths recover red-team movement on validation (59% mean recall on
+  attack days) but none on test, where 5 of 59 red-team hops use a new
+  edge.
+
+### Changed
+- Dependencies: `networkx` added, `scipy` pinned explicitly (it was already
+  installed through scikit-learn).
+- `render_markdown` and `plot_pr_curves` take a method list and a title, so
+  other reports reuse them.
+
 ## [0.5.0] - Phase 4: feature engineering and ablation
 
 ### Added

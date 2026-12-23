@@ -30,6 +30,17 @@ streaming scoring and grounded incident reports. The full plan is in
 > source computers reaches 0.109 on validation and 0.033 on test. Details:
 > [`docs/results/phase4/ablation.md`](docs/results/phase4/ablation.md); reproduce with
 > `make ablate`.
+>
+> **Graph intelligence (Phase 5):** daily user→host and host→host graphs, 8 graph
+> features and an explainable link-anomaly score (edge rarity × community distance ×
+> user novelty). On validation, graph features lift the Isolation Forest (PR-AUC 0.037 →
+> 0.079), and so does a rank-average ensemble of link score and forest (0.090). On test,
+> every gain shrinks to about +0.002, and distinct source computers is still best on both
+> windows (0.109 / 0.033). Attack paths work on validation: the best one recovers 10 of
+> one red-team user's hops in time order. On test they find no red-team hops, because
+> only 5 of 59 test red-team hops use a new edge. Details:
+> [`docs/results/phase5/`](docs/results/phase5/); reproduce with `make graph-evaluate`
+> and `make attack-paths`.
 
 ## Status
 
@@ -40,7 +51,7 @@ streaming scoring and grounded incident reports. The full plan is in
 | 2 | Chunked ingest to Parquet, data card | ✅ Done |
 | 3 | Evaluation harness: time splits, baselines, confidence intervals | ✅ Done |
 | 4 | Feature engineering and ablations | ✅ Done |
-| 5 | Graph features, link-anomaly model, attack paths | Planned |
+| 5 | Graph features, link-anomaly model, attack paths | ✅ Done (learned link model awaiting approval) |
 | 6 | Detector suite and ensemble | Planned |
 | 7 | Explainability | Planned |
 | 8 | RAG over MITRE ATT&CK | Planned |
@@ -96,6 +107,10 @@ sentinelgraph build-features                    # user-day features -> data/feat
 sentinelgraph evaluate                          # baselines on held-out days -> results/evaluation/
 sentinelgraph evaluate --synthetic              # the same harness without LANL data
 sentinelgraph ablate                            # feature-family ablation -> results/ablation/
+sentinelgraph build-graph                       # daily graphs + graph features -> data/graph/
+sentinelgraph graph-evaluate                    # graph vs tabular vs ensembles -> results/graph/
+sentinelgraph attack-paths                      # paths of flagged users -> results/graph/attack_paths/
+sentinelgraph attack-paths --split validate     # the same on the validation days
 ```
 
 `train`, `explain`, `stream` and `serve`
@@ -144,7 +159,8 @@ src/sentinelgraph/
 ├── ingest/      # chunked gz -> Parquet ingest, pandera validation, account types
 ├── labels/      # red-team labels, evaluation only
 ├── features/    # 26 user-day features in 5 families (streamed, no look-ahead)
-├── models/      # baselines behind one fit/score interface, Isolation Forest, rules
+├── graph/       # daily auth graphs, graph features, link-anomaly model, attack paths
+├── models/      # baselines behind one fit/score interface, Isolation Forest, ensembles
 ├── evaluation/  # time-split harness, bootstrap CIs, reports, data profile
 ├── utils/       # structured logging, run metadata
 ├── synthetic.py # synthetic LANL-format data generator
@@ -168,6 +184,9 @@ tests/           # pytest suite and synthetic fixtures
 | `sentinelgraph evaluate`: harness | 5 methods × 5 seeds × 2 splits, 1,000 bootstrap resamples | 71 s | |
 | `sentinelgraph build-features` (Phase 4, 26 features) | days 0-29 -> 301,462 user-days | 6.0 min | 2.65 GB |
 | `sentinelgraph ablate`: harness | 38 detectors × 2 splits, 1,000 bootstrap resamples | 16 min | |
+| `sentinelgraph build-graph` (Phase 5) | days 0-29 -> 4.8 M daily edges, 301,462 user-days | 69 s | 1.7 GB |
+| `sentinelgraph graph-evaluate` (with graph build) | 16 detectors × 2 splits, 1,000 bootstrap resamples | 7.5 min | |
+| `sentinelgraph attack-paths` | test / validate split | 22 s / 9 s | |
 
 The ingest writes 7.3 GB of Parquet. Figures come from the manifests in
 [`docs/data/`](docs/data/).
