@@ -189,6 +189,16 @@ def test_threshold_needs_history():
         surprise_threshold(scores, 0, 1, 0.9)
 
 
+def test_path_accuracy_without_attack_on_the_flagged_days():
+    hops = pd.DataFrame({"day": [3], "src": ["A"], "dst": ["B"]})
+    redteam = pd.DataFrame(
+        {"user": ["u"], "day": [5], "source_computer": ["A"], "destination_computer": ["B"]}
+    )
+    accuracy = path_accuracy(hops, redteam, "u", [3])
+    assert accuracy["precision"] == 0.0
+    assert accuracy["recall"] is None
+
+
 def test_flagged_users_respect_the_budget():
     scores = pd.DataFrame(
         {"day": [1, 1, 1, 2, 2], "user": ["a", "b", "c", "a", "c"], "score": [3, 2, 1, 1, 5]}

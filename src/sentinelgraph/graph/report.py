@@ -113,6 +113,13 @@ def run_attack_paths(
         )
     flagged_red = int(flagged["redteam"].sum())
     with_path = [r for r in rows if r["redteam"] and r["hops"]]
+    # Recall needs red-team hops on the flagged days; a red-team user can be
+    # flagged on a day without attack activity.
+    with_attack = [r for r in with_path if r["recall"] is not None]
+
+    def mean(values: list[float]) -> float | None:
+        return sum(values) / len(values) if values else None
+
     summary = {
         "split": split,
         "days": list(days),
@@ -124,12 +131,9 @@ def run_attack_paths(
         "redteam_users_in_split": len(attackers),
         "flagged_redteam_users": flagged_red,
         "flagged_redteam_users_with_path": len(with_path),
-        "mean_precision": (
-            sum(r["precision"] for r in with_path) / len(with_path) if with_path else None
-        ),
-        "mean_recall": (
-            sum(r["recall"] for r in with_path) / len(with_path) if with_path else None
-        ),
+        "paths_on_attack_days": len(with_attack),
+        "mean_precision": mean([r["precision"] for r in with_path]),
+        "mean_recall": mean([r["recall"] for r in with_attack]),
         "runtime_seconds": round(time.perf_counter() - started, 1),
         "users": rows,
     }
@@ -160,8 +164,8 @@ def render_attack_paths(summary: dict[str, Any]) -> str:
         f"{summary['redteam_users_in_split']} red-team users in the split are among them, "
         f"{summary['flagged_redteam_users_with_path']} with a reconstructed path. On those "
         f"paths, {pct(summary['mean_precision'])} of hops match red-team events on average "
-        f"(precision), and they cover {pct(summary['mean_recall'])} of each user's red-team "
-        "hops (recall).",
+        f"(precision). The {summary['paths_on_attack_days']} paths on days with red-team "
+        f"activity cover {pct(summary['mean_recall'])} of that activity on average (recall).",
         "",
         "| User | Red team | Flagged days | Max score | Hops | Confirmed | Precision | Recall "
         "| Image |",
