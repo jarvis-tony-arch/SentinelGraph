@@ -4,6 +4,41 @@ All notable changes are listed here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow
 [Semantic Versioning](https://semver.org/).
 
+## [0.3.0] - Phase 2: data pipeline and data card
+
+### Added
+- `sentinelgraph ingest`: streams `auth.txt.gz` with pyarrow in configurable
+  blocks into zstd Parquet partitioned by day (`data/parquet/auth/day=<d>/`),
+  and writes `redteam.parquet`. Optional day window with early stop, row
+  limit, and refusal to overwrite without `--overwrite`.
+- pandera validation of raw values. Rejected rows are counted by reason
+  (`field_count`, `timestamp`, `status`, empty fields) and sampled to
+  `rejects_*.csv`. Out-of-order timestamps are counted.
+- JSON manifests per ingest: counts, rejects, rows per day, runtime, peak
+  memory (psutil), configuration and git commit.
+- Account classification (`user`, `machine`, `anonymous`, `system`, `other`)
+  stored for source and destination accounts; rules configurable.
+- `sentinelgraph profile`: auth volume per day and account type, share of
+  `?` values, red-team statistics, verbatim match of red-team events in auth,
+  and positives and class balance under three filtering policies. Streams in
+  bounded batches.
+- Readers for later phases: `read_auth`, `iter_auth_days`,
+  `iter_auth_batches`, `available_days`.
+- `docs/DATA_CARD.md`; Phase 2 section in `docs/DESIGN.md` with the
+  study-window method.
+- Malformed-row fixtures; service accounts and `?` values in the synthetic
+  fixture (generated from a separate random stream, so earlier rows are
+  unchanged).
+- Dependencies: pyarrow, pandera, psutil (and types-psutil for mypy).
+
+### Changed
+- The demo pipeline's machine-account filter now also excludes service
+  accounts, using the shared classification.
+
+### Pending
+- Real-data numbers for the data card, the study window and real runtimes,
+  which need a run on the LANL files.
+
 ## [0.2.0] - Phase 1: engineering foundation
 
 ### Added

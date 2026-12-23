@@ -62,17 +62,90 @@ were rejected. It grows with each phase. See `PROJECT_SPEC.md` for the goals.
 
 ### Test data
 - **Decision:** a deterministic synthetic LANL-format dataset in
-  `tests/fixtures/` (about 230 KB), plus a tiny hand-written planted attacker
+  `tests/fixtures/` (about 240 KB), plus a tiny hand-written planted attacker
   for unit tests.
 - **Why:** tests and CI must run without the multi-gigabyte LANL download,
   which also needs its terms accepted.
 - **Caveat:** the synthetic attackers are deliberately easy to detect. Results
   on this data test the code, never the model.
 
-## Known limitations carried into Phase 2
-- The demo pipeline aggregates features over the whole input and scores the
-  data it trained on. That is temporal leakage under working rule 4, so its
-  red-team output is labelled an in-sample sanity check. Phases 3 and 4
-  replace it with per-day, past-only features and time-split evaluation.
-- Ingest reads files whole (optionally truncated with `nrows`); chunked
-  streaming to Parquet arrives in Phase 2.
+## Phase 2: data pipeline
+
+### Streaming ingest with pyarrow
+- **Decision:** read the gzip file with pyarrow's streaming CSV reader in blocks
+  of about 64 MB of text (configurable), validate each block, and append it to
+  Parquet.
+- **Why:** memory is bounded by the block size, not by the ~1 billion row file.
+  pyarrow's reader is compiled C++, and it reports rows with too few *or* too
+  many fields. (pandas pads short rows with missing values, which would
+  hide them; a test covers this.)
+- **Measured** (synthetic benchmark, 2.03 M rows, 4-core container):
+  450 k rows/s, 530 MB peak memory.
+- **Rejected:** `pandas.read_csv(chunksize=...)` (slower, hides short rows);
+  Spark or Dask (heavy for a single-machine project).
+
+### Validation with pandera, reading text first
+- **Decision:** every field is read as text, then a pandera schema checks
+  values. Each rejected row is counted once under its first bad column, and a
+  sample is saved.
+- **Why:** a bad value rejects only its own row, with a reason, instead of
+  failing a whole block or turning into a silent NaN. pandera keeps the rules
+  declarative and readable. Measured at about 2.7 M rows/s.
+- **Rejected:** per-row pydantic models (far too slow for a billion rows).
+
+### Day-partitioned Parquet (Hive style `day=<d>`)
+- **Why:** time-split evaluation (Phase 3) and per-day features (Phase 4) read
+  whole days. Partition folders let readers skip every other day without
+  opening it. zstd compression keeps files small.
+- **Detail:** the `day` column comes from the folder name rather than being
+  stored in every file. `iter_auth_batches` streams one day in bounded
+  batches, because a single LANL day may not fit in memory.
+
+### Account classification at ingest
+- **Decision:** classify every source and destination account once, as
+  `user`, `machine`, `anonymous`, `system` or `other`, and store the result.
+  Rules are configurable (`accounts` in the YAML).
+- **Why:** filtering becomes an explicit, measurable choice. The profile
+  reports how each policy changes account counts and positives, as the spec
+  requires. Distinct names are classified once and mapped back, about 80x
+  faster than classifying every row.
+- **`?` values** stay as their own category, because "unknown protocol" can be
+  a signal.
+- **Detection population (proposed, pending the profile):** `users_only`. The
+  labels are human accounts, so this policy loses no positives if the profile
+  confirms that every red-team account is a `user`, while removing the
+  high-volume automated accounts. The profile table will show the cost of each
+  policy before this is fixed.
+
+### Reproducibility and auditing
+- Each ingest writes a manifest: rows written, rejects by reason, out-of-order
+  rows, rows per day, runtime, peak memory, configuration and git commit.
+- Ingest refuses to overwrite existing output unless `--overwrite` is passed.
+
+### Study window: method (decision pending real data)
+The spec asks for a window that covers the red-team activity, has enough
+history before it for baselines, and fits on a laptop. The numbers needed come
+from `make profile`. The rule we will apply:
+
+1. **End:** the last red-team day, so every observable positive is included.
+2. **Start:** as early as possible. Phase 4 baselines need per-user history,
+   and the test window must come after it.
+3. **Size check:** sum `rows_per_day` from the ingest manifest over the
+   candidate window, and use the measured runtime per million rows. Trim the
+   start only if the window does not fit the laptop budget (8-16 GB RAM, about
+   an hour per full pass).
+4. **If red-team activity starts in the first days** (the profile reports
+   `days_of_history_before_first_redteam_day`), there is little clean history
+   before it. Training will then cover days that contain attacks. That is
+   acceptable for unsupervised detectors (labels are never used to train), but
+   it must be stated in the results.
+
+The chosen days and their justification will be recorded here once the
+profile has been run.
+
+## Known limitations carried into Phase 3
+- The Phase 1 demo pipeline (`sentinelgraph run`) still reads raw files and
+  aggregates over its whole input. It is kept as a demo until the Phase 3
+  evaluation harness replaces it.
+- Real-data runtimes and the study window are pending the first run on the
+  LANL files.

@@ -40,3 +40,6 @@ coverage.xml
 
 # Evaluation outputs
 results/
+
+# Ingested Parquet (derived from LANL data)
+data/parquet/

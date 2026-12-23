@@ -9,6 +9,7 @@ from pathlib import Path
 import pandas as pd
 
 from sentinelgraph.config.settings import AUTH_COLUMNS, REDTEAM_COLUMNS
+from sentinelgraph.ingest.accounts import classify_accounts
 from sentinelgraph.utils.logging_utils import fields, get_logger
 
 logger = get_logger(__name__)
@@ -72,11 +73,11 @@ def load_redteam_events(path: Path) -> pd.DataFrame:
 
 
 def is_machine_account(users: pd.Series) -> pd.Series:
-    """Flag computer accounts (``C123$@DOM1``) and anonymous logons.
+    """Flag non-human accounts: computer (``C123$``), anonymous and service accounts.
 
     Security rationale: these accounts authenticate automatically and in huge
     volumes, so they drown out human behaviour; the red-team labels are human
-    user accounts.
+    user accounts. Classification rules live in :mod:`sentinelgraph.ingest.accounts`.
     """
-    name = users.str.split("@").str[0]
-    return name.str.endswith("$") | name.str.upper().eq("ANONYMOUS LOGON")
+    kinds = classify_accounts(users)
+    return pd.Series(kinds.isin(["machine", "anonymous", "system"]), index=users.index)

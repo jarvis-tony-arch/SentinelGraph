@@ -2,8 +2,9 @@
 
 | Folder | Contents | Tracked in git |
 | --- | --- | --- |
-| `raw/` | Original LANL dataset files | No (too large, and subject to LANL's terms) |
-| `processed/` | Pipeline outputs: reports, scores and models | No |
+| `raw/` | Original LANL dataset files | No (too large) |
+| `parquet/` | Output of `sentinelgraph ingest`: `auth/day=<d>/`, `redteam.parquet`, manifests, reject samples | No |
+| `processed/` | Outputs of the demo pipeline: reports, scores and models | No |
 
 The synthetic test dataset lives in `tests/fixtures/`. See the end of this file.
 
@@ -11,7 +12,7 @@ The synthetic test dataset lives in `tests/fixtures/`. See the end of this file.
 
 Source: [Comprehensive, Multi-Source Cyber-Security Events](https://csr.lanl.gov/data/cyber1/)
 from Los Alamos National Laboratory: 58 consecutive days of de-identified enterprise
-network data. Downloading it requires accepting LANL's terms.
+network data. LANL asks downloaders to fill in a short form; see docs/DATA_CARD.md for the licence.
 
 Put these files in `data/raw/`:
 
@@ -31,8 +32,10 @@ Example `auth.txt` lines:
 - Accounts ending in `$` are computer accounts.
 - `?` marks a missing value.
 
-Phase 2 will measure the files' real volume, time ranges and red-team statistics
-and record them in `docs/DATA_CARD.md`.
+After downloading, run `make ingest` then `make profile`. The profile measures the
+real volume, time range and red-team statistics; they go into
+[`docs/DATA_CARD.md`](../docs/DATA_CARD.md), which also documents fields,
+validation rules and known biases.
 
 ## Synthetic fixture
 
@@ -43,6 +46,7 @@ over 3 days, covering:
 
 - 300 ordinary users
 - 80 machine accounts and anonymous logons
+- built-in service accounts (`SYSTEM`...), one unclassified account and `?` values
 - 3 noisy-but-benign users
 - 5 red-team accounts that perform lateral movement and credential guessing
 - 1 red-team account that never appears in the auth log

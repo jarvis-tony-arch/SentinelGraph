@@ -71,7 +71,6 @@ def test_run_rejects_bad_contamination():
 @pytest.mark.parametrize(
     ("command", "phase"),
     [
-        ("ingest", 2),
         ("build-features", 4),
         ("train", 6),
         ("evaluate", 3),
@@ -91,3 +90,37 @@ def test_make_synthetic_is_deterministic(tmp_path):
     assert result.exit_code == 0, result.output
     for fixture in (SYNTHETIC_AUTH_FILE, SYNTHETIC_REDTEAM_FILE):
         assert (tmp_path / fixture.name).read_bytes() == fixture.read_bytes()
+
+
+def test_ingest_and_profile_commands(tmp_path):
+    out = tmp_path / "parquet"
+    args = ["ingest", "--synthetic", "--output-dir", str(out), "--start-day", "0", "--end-day", "2"]
+    result = runner.invoke(app, args)
+    assert result.exit_code == 0, result.output
+    assert "27,129 rows written" in result.output
+    assert (out / "redteam.parquet").is_file()
+
+    again = runner.invoke(app, args)  # refuses to overwrite silently
+    assert again.exit_code == 1
+    assert "already exists" in again.output
+    assert runner.invoke(app, [*args, "--overwrite", "--skip-redteam"]).exit_code == 0
+
+    report = runner.invoke(
+        app, ["profile", "--parquet-dir", str(out), "--output-dir", str(tmp_path / "res")]
+    )
+    assert report.exit_code == 0, report.output
+    assert "## Red team" in report.output
+    assert (tmp_path / "res" / "data_profile.json").is_file()
+
+
+def test_ingest_missing_file(tmp_path):
+    result = runner.invoke(
+        app, ["ingest", "--auth-file", str(tmp_path / "nope.gz"), "--output-dir", str(tmp_path)]
+    )
+    assert result.exit_code == 1
+    assert "--synthetic" in result.output
+
+
+def test_profile_missing_data(tmp_path):
+    result = runner.invoke(app, ["profile", "--parquet-dir", str(tmp_path)])
+    assert result.exit_code == 1

@@ -6,6 +6,8 @@ lightweight, deterministic stand-in for demos, tests and CI (it is written to
 
 * ordinary users with stable habits (few machines, mostly successful logons),
 * machine accounts (``C123$``) and anonymous logons,
+* built-in service accounts (``SYSTEM``...), an unclassified ``svc_backup``
+  account, and ``?`` placeholders for unknown values,
 * a few noisy-but-benign users (password typos, service misconfiguration),
 * red-team accounts performing lateral movement and credential guessing,
   which are written to the red-team ground-truth file.
@@ -134,6 +136,41 @@ def generate(seed: int = 7) -> tuple[list[tuple[object, ...]], list[tuple[object
             redteam.append((t + 1, user, current, target))
             if rng.random() < 0.5:
                 current = target
+
+    # Service accounts and unknown ("?") values, as seen in LANL --------------
+    # A separate random stream keeps every row generated above unchanged.
+    extra = np.random.default_rng(seed + 1)
+    for account in ("SYSTEM", "LOCAL SERVICE", "NETWORK SERVICE"):
+        for t in np.sort(extra.integers(0, DURATION, size=60)):
+            host = f"C{extra.integers(100, N_COMPUTERS)}"
+            event(
+                t,
+                f"{account}@{host}",
+                f"{account}@{host}",
+                host,
+                host,
+                "Negotiate",
+                "Service",
+                "LogOn",
+                "Success",
+            )
+    for t in np.sort(extra.integers(0, DURATION, size=120)):
+        host = f"C{extra.integers(100, N_COMPUTERS)}"
+        event(
+            t, f"{host}$@{DOMAIN}", f"{host}$@{DOMAIN}", host, host, "?", "?", "LogOff", "Success"
+        )
+    for t in np.sort(extra.integers(0, DURATION, size=10)):
+        event(
+            t,
+            "svc_backup@DOM1",
+            "svc_backup@DOM1",
+            "C300",
+            "C2",
+            "Kerberos",
+            "Batch",
+            "LogOn",
+            "Success",
+        )
 
     for name in REDTEAM_UNOBSERVED:
         redteam.append((DURATION - 10, _user(name), "C1", "C2"))

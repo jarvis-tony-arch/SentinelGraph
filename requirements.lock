@@ -42,6 +42,7 @@ mypy-extensions==1.2.0
     # via
     #   librt
     #   mypy
+    #   typing-inspect
 narwhals==2.31.0
     # via scikit-learn
 nodeenv==1.12.0
@@ -55,11 +56,14 @@ numpy==2.5.3
     #   scipy
 packaging==26.4
     # via
+    #   pandera
     #   pytest
     #   virtualenv
 pandas==3.0.5
     # via sentinelgraph (pyproject.toml)
 pandas-stubs==3.1.2.261202
+    # via sentinelgraph (pyproject.toml)
+pandera==0.37.1
     # via sentinelgraph (pyproject.toml)
 pathspec==1.1.1
     # via mypy
@@ -71,9 +75,14 @@ pluggy==1.7.0
     #   pytest-cov
 pre-commit==4.7.0
     # via sentinelgraph (pyproject.toml)
+psutil==7.2.2
+    # via sentinelgraph (pyproject.toml)
+pyarrow==27.0.0
+    # via sentinelgraph (pyproject.toml)
 pydantic==2.13.5
     # via
     #   sentinelgraph (pyproject.toml)
+    #   pandera
     #   pydantic-settings
     #   typer
 pydantic-core==2.46.5
@@ -112,17 +121,26 @@ shellingham==1.5.4
     # via typer
 threadpoolctl==3.8.0
     # via scikit-learn
+typeguard==4.7.0
+    # via pandera
 typer==0.29.3
+    # via sentinelgraph (pyproject.toml)
+types-psutil==7.2.2.20261217
     # via sentinelgraph (pyproject.toml)
 types-pyyaml==6.0.12.20261216
     # via sentinelgraph (pyproject.toml)
 typing-extensions==4.16.0
     # via
     #   mypy
+    #   pandera
     #   pydantic
     #   pydantic-core
     #   pydantic-settings
+    #   typeguard
+    #   typing-inspect
     #   typing-inspection
+typing-inspect==0.9.0
+    # via pandera
 typing-inspection==0.4.5
     # via
     #   pydantic

@@ -9,10 +9,23 @@ paths:
   processed_dir: data/processed
   auth_file: data/raw/auth.txt.gz
   redteam_file: data/raw/redteam.txt.gz
+  parquet_dir: data/parquet       # output of `sentinelgraph ingest`
+  results_dir: results            # reports and metrics
 
 data:
   nrows: null                     # null = read the whole file
   include_machine_accounts: false # drop C123$ and ANONYMOUS LOGON accounts
+
+ingest:
+  block_size_mb: 64               # text per block; ~1M LANL rows
+  compression: zstd
+  start_day: null                 # inclusive day range to keep; null = no limit
+  end_day: null
+  max_reject_samples: 1000        # rejected rows saved for inspection
+
+accounts:
+  user_pattern: "^U\\d+$"         # LANL human users look like U123
+  system_accounts: [SYSTEM, LOCAL SERVICE, NETWORK SERVICE]
 
 rules:
   failed_login_threshold: 5

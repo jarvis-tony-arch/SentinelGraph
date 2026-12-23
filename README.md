@@ -22,7 +22,7 @@ streaming scoring and grounded incident reports. The full plan is in
 | --- | --- | --- |
 | 0 | Audit and plan | ✅ Done |
 | 1 | Engineering foundation: package, config, CLI, tooling, CI | ✅ Done |
-| 2 | Chunked ingest to Parquet, data card | Planned |
+| 2 | Chunked ingest to Parquet, data card | ✅ Code done · real-data run pending |
 | 3 | Evaluation harness: time splits, baselines, confidence intervals | Planned |
 | 4 | Feature engineering and ablations | Planned |
 | 5 | Graph features, link-anomaly model, attack paths | Planned |
@@ -46,6 +46,13 @@ make test           # lint-free code, tests with coverage
 make run-synthetic  # demo pipeline on the bundled synthetic data
 ```
 
+With the LANL files in `data/raw/`:
+
+```bash
+make ingest         # stream auth + redteam into day-partitioned Parquet
+make profile        # data profile and red-team statistics -> results/data/
+```
+
 Without `make` (for example on Windows):
 
 ```bash
@@ -65,9 +72,13 @@ sentinelgraph run --synthetic                   # demo pipeline on synthetic dat
 sentinelgraph run --nrows 5000000               # demo pipeline on LANL data in data/raw/
 sentinelgraph run --config configs/my_exp.yaml  # use another config
 sentinelgraph make-synthetic                    # regenerate tests/fixtures/
+sentinelgraph ingest                            # LANL gz -> data/parquet/
+sentinelgraph ingest --start-day 0 --end-day 10 # only a day range
+sentinelgraph ingest --synthetic --overwrite    # try it without LANL data
+sentinelgraph profile                           # -> results/data/data_profile.md
 ```
 
-`ingest`, `build-features`, `train`, `evaluate`, `explain`, `stream` and `serve`
+`build-features`, `train`, `evaluate`, `explain`, `stream` and `serve`
 already exist. Until their phase is delivered, they exit with code 2 and say which
 phase that is.
 
@@ -88,7 +99,7 @@ SENTINELGRAPH_MODEL__CONTAMINATION=0.05 sentinelgraph run --synthetic
 
 ## Data
 
-The LANL dataset requires accepting its terms, so it is not included. Download
+The LANL dataset is large and is downloaded through a short form on the LANL site, so it is not included. Download
 `auth.txt.gz` and `redteam.txt.gz` into `data/raw/`, which is git-ignored. See
 [`data/README.md`](data/README.md).
 
@@ -110,28 +121,34 @@ on every commit. Changes are listed in [`CHANGELOG.md`](CHANGELOG.md).
 ```
 src/sentinelgraph/
 ├── config/      # pydantic settings, YAML loading
-├── ingest/      # log readers (chunked Parquet ingest in Phase 2)
+├── ingest/      # chunked gz -> Parquet ingest, pandera validation, account types
 ├── labels/      # red-team labels, evaluation only
 ├── features/    # behavioural features
 ├── models/      # Isolation Forest, rule-based alerts
-├── evaluation/  # metrics and reports
+├── evaluation/  # metrics, reports, data profile
 ├── utils/       # structured logging
 ├── synthetic.py # synthetic LANL-format data generator
 ├── pipeline.py  # Phase 1 demo pipeline
 └── cli.py       # `sentinelgraph` command
 configs/         # experiment YAMLs
-docs/            # spec and design notes
+docs/            # spec, design notes, data card
 tests/           # pytest suite and synthetic fixtures
 ```
 
 ## Runtimes
 
-Measured in a 4-core Linux cloud container. Each phase adds its own steps here.
+Measured in a 4-core, 15 GB Linux cloud container. Real LANL runtimes will be
+added from the ingest manifest after the first full run.
 
-| Step | Data | Time |
-| --- | --- | --- |
-| `make setup` + `make test` (fresh clone, 60 tests) | synthetic fixture | 22 s |
-| `sentinelgraph run --synthetic --no-save` | 26,819 events | 1.7 s |
+| Step | Data | Time | Peak memory |
+| --- | --- | --- | --- |
+| `make setup` + `make test` (fresh clone) | synthetic fixture | 22 s (Phase 1) | |
+| `sentinelgraph run --synthetic --no-save` | 26,819 events | 1.7 s | |
+| `sentinelgraph ingest` | synthetic benchmark, 2.03 M events | 4.5 s (450 k rows/s) | 530 MB |
+| `sentinelgraph profile` | same benchmark, 225 days | 4.0 s | 200 MB |
+
+The benchmark repeats the synthetic fixture 75 times with shifted timestamps. It
+measures throughput only; real LANL rows and days are larger.
 
 ## Dataset citation
 

@@ -151,9 +151,100 @@ def _planned(command: str, phase: int, what: str) -> None:
 
 
 @app.command()
-def ingest() -> None:
-    """Chunked ingest of LANL logs into day-partitioned Parquet (Phase 2)."""
-    _planned("ingest", 2, "chunked ingest to Parquet")
+def ingest(
+    config: ConfigOption = None,
+    synthetic: Annotated[
+        bool, typer.Option("--synthetic", help="Ingest the synthetic data in tests/fixtures/.")
+    ] = False,
+    auth_file: Annotated[Path | None, typer.Option(help="Authentication log.")] = None,
+    redteam_file: Annotated[Path | None, typer.Option(help="Red-team ground truth.")] = None,
+    output_dir: Annotated[
+        Path | None, typer.Option(help="Parquet output folder (default: paths.parquet_dir).")
+    ] = None,
+    start_day: Annotated[int | None, typer.Option(min=0, help="First day to keep.")] = None,
+    end_day: Annotated[int | None, typer.Option(min=0, help="Last day to keep.")] = None,
+    nrows: Annotated[int | None, typer.Option(min=1, help="Stop after N rows.")] = None,
+    skip_redteam: Annotated[
+        bool, typer.Option("--skip-redteam", help="Only ingest the auth log.")
+    ] = False,
+    overwrite: Annotated[
+        bool, typer.Option("--overwrite", help="Replace existing Parquet output.")
+    ] = False,
+    verbose: VerboseOption = False,
+    json_logs: JsonLogsOption = False,
+) -> None:
+    """Stream LANL logs into validated, day-partitioned Parquet.
+
+    Writes auth/day=<d>/ folders, redteam.parquet, JSON manifests with row
+    counts, rejects and runtime, and samples of rejected rows.
+    """
+    from sentinelgraph.ingest.chunked import ingest_auth, ingest_redteam
+
+    settings = _init(config, verbose, json_logs)
+    if synthetic:
+        settings.paths.auth_file = SYNTHETIC_AUTH_FILE
+        settings.paths.redteam_file = SYNTHETIC_REDTEAM_FILE
+    if auth_file is not None:
+        settings.paths.auth_file = auth_file
+    if redteam_file is not None:
+        settings.paths.redteam_file = redteam_file
+    if output_dir is not None:
+        settings.paths.parquet_dir = output_dir
+    if start_day is not None:
+        settings.ingest.start_day = start_day
+    if end_day is not None:
+        settings.ingest.end_day = end_day
+
+    out = settings.paths.parquet_dir
+    try:
+        manifest = ingest_auth(
+            settings.paths.auth_file, out, settings.ingest, settings.accounts, nrows, overwrite
+        )
+        typer.echo(
+            f"auth: {manifest['rows_written']:,} rows written, "
+            f"{manifest['rows_rejected']:,} rejected, {manifest['days']} days, "
+            f"{manifest['runtime_seconds']} s, peak memory {manifest['peak_rss_mb']} MB"
+        )
+        if not skip_redteam:
+            rt = ingest_redteam(settings.paths.redteam_file, out, settings.accounts, overwrite)
+            typer.echo(
+                f"redteam: {rt['rows_written']:,} rows written, {rt['rows_rejected']:,} rejected"
+            )
+    except (FileNotFoundError, FileExistsError) as exc:
+        typer.echo(f"{exc}", err=True)
+        if isinstance(exc, FileNotFoundError):
+            typer.echo(
+                "Download the LANL dataset (see data/README.md) or use --synthetic.", err=True
+            )
+        raise typer.Exit(code=1) from exc
+    typer.echo(f"Output: {out}")
+
+
+@app.command()
+def profile(
+    config: ConfigOption = None,
+    parquet_dir: Annotated[
+        Path | None, typer.Option(help="Ingested Parquet (default: paths.parquet_dir).")
+    ] = None,
+    output_dir: Annotated[
+        Path | None, typer.Option(help="Report folder (default: <results_dir>/data).")
+    ] = None,
+    verbose: VerboseOption = False,
+    json_logs: JsonLogsOption = False,
+) -> None:
+    """Profile ingested data and red-team labels (evidence for the data card)."""
+    from sentinelgraph.evaluation.data_profile import write_profile
+
+    settings = _init(config, verbose, json_logs)
+    source = parquet_dir or settings.paths.parquet_dir
+    target = output_dir or settings.paths.results_dir / "data"
+    try:
+        json_path, md_path, _ = write_profile(source, target)
+    except FileNotFoundError as exc:
+        typer.echo(f"{exc}", err=True)
+        raise typer.Exit(code=1) from exc
+    typer.echo(md_path.read_text(encoding="utf-8"))
+    typer.echo(f"Wrote {md_path} and {json_path}")
 
 
 @app.command("build-features")
