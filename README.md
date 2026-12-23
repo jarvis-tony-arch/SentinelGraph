@@ -16,9 +16,13 @@ streaming scoring and grounded incident reports. The full plan is in
 > 0 rejected rows. The red team has 749 events by 104 users on days 1-29. Details
 > are in the [data card](docs/DATA_CARD.md).
 >
-> **Results:** no detection results yet. Headline numbers will come from the time-split evaluation
-> harness (Phase 3) run on the real LANL data. Every number will be reproducible with
-> one command. The synthetic data in this repo is for tests only and is not a benchmark.
+> **Baseline results (Phase 3), held-out test days 15-29:** the best baseline,
+> ranking user-days by the number of distinct destination hosts, reaches PR-AUC
+> 0.032 (95% CI 0.002-0.147; random 0.0003) and catches 6 of 39 red-team users at 50
+> alerts a day, but none of the 9 users new to the test window. The Phase 1 Isolation
+> Forest reaches 0.003. Full table: [`docs/results/phase3/comparison.md`](docs/results/phase3/comparison.md);
+> reproduce with `make evaluate`. No improved detector exists yet: these are the
+> numbers to beat.
 
 ## Status
 
@@ -27,7 +31,7 @@ streaming scoring and grounded incident reports. The full plan is in
 | 0 | Audit and plan | ✅ Done |
 | 1 | Engineering foundation: package, config, CLI, tooling, CI | ✅ Done |
 | 2 | Chunked ingest to Parquet, data card | ✅ Done |
-| 3 | Evaluation harness: time splits, baselines, confidence intervals | Planned |
+| 3 | Evaluation harness: time splits, baselines, confidence intervals | ✅ Done |
 | 4 | Feature engineering and ablations | Planned |
 | 5 | Graph features, link-anomaly model, attack paths | Planned |
 | 6 | Detector suite and ensemble | Planned |
@@ -81,9 +85,12 @@ sentinelgraph ingest --start-day 0 --end-day 10 # only a day range
 sentinelgraph ingest --synthetic --overwrite    # try it without LANL data
 sentinelgraph profile                           # -> results/data/data_profile.md
 sentinelgraph splits --split fit:0-7 --split test:8-29  # positives per time split
+sentinelgraph build-features                    # user-day features -> data/features/
+sentinelgraph evaluate                          # baselines on held-out days -> results/evaluation/
+sentinelgraph evaluate --synthetic              # the same harness without LANL data
 ```
 
-`build-features`, `train`, `evaluate`, `explain`, `stream` and `serve`
+`train`, `explain`, `stream` and `serve`
 already exist. Until their phase is delivered, they exit with code 2 and say which
 phase that is.
 
@@ -128,15 +135,15 @@ src/sentinelgraph/
 ├── config/      # pydantic settings, YAML loading
 ├── ingest/      # chunked gz -> Parquet ingest, pandera validation, account types
 ├── labels/      # red-team labels, evaluation only
-├── features/    # behavioural features
-├── models/      # Isolation Forest, rule-based alerts
-├── evaluation/  # metrics, reports, data profile
-├── utils/       # structured logging
+├── features/    # per user-day features (streamed, no look-ahead)
+├── models/      # baselines behind one fit/score interface, Isolation Forest, rules
+├── evaluation/  # time-split harness, bootstrap CIs, reports, data profile
+├── utils/       # structured logging, run metadata
 ├── synthetic.py # synthetic LANL-format data generator
 ├── pipeline.py  # Phase 1 demo pipeline
 └── cli.py       # `sentinelgraph` command
 configs/         # experiment YAMLs
-docs/            # spec, design notes, data card
+docs/            # spec, design notes, data card, real-data results
 tests/           # pytest suite and synthetic fixtures
 ```
 
@@ -149,6 +156,8 @@ tests/           # pytest suite and synthetic fixtures
 | `sentinelgraph ingest` | 1,051,430,459 auth events (7.1 GiB gz) | 25.6 min (684,613 rows/s) | 868 MB |
 | `sentinelgraph profile` | same, 58 days | 9.0 min | not measured (about 1.9 GB seen mid-run) |
 | `sentinelgraph splits` | same | seconds | |
+| `sentinelgraph evaluate`: features | days 0-29, 509 M events -> 301,462 user-days | 125 s | 2.4 GB |
+| `sentinelgraph evaluate`: harness | 5 methods × 5 seeds × 2 splits, 1,000 bootstrap resamples | 71 s | |
 
 The ingest writes 7.3 GB of Parquet. Figures come from the manifests in
 [`docs/data/`](docs/data/).

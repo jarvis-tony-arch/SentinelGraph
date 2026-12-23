@@ -29,6 +29,8 @@ jobs:
         run: make test
       - name: Smoke-run demo pipeline on synthetic data
         run: .venv/bin/sentinelgraph run --synthetic --no-save
+      - name: Evaluation harness end to end on synthetic data
+        run: .venv/bin/sentinelgraph evaluate --synthetic
       - name: Upload coverage to Codecov
         if: matrix.python-version == '3.12'
         uses: codecov/codecov-action@v5

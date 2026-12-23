@@ -172,9 +172,100 @@ leaves only 34 positive user-days to test.
 active in earlier splits. Evaluation should therefore be per user-day, and it
 should also report results on the 9 users new to the test window.
 
-## Known limitations carried into Phase 3
-- The Phase 1 demo pipeline (`sentinelgraph run`) still reads raw files and
-  aggregates over its whole input. It is kept as a demo until the Phase 3
-  evaluation harness replaces it.
+## Phase 3: evaluation harness
+
+### Unit of detection: the user-day
+- **Decision:** score one row per (user, day). The user-level view rolls this
+  up as each user's highest score in the split.
+- **Why:** an analyst reviews a daily queue, and the red-team labels mark
+  events, which map naturally to user-days. 181 positive user-days give far
+  more evaluation signal than 104 users.
+- **Alert time:** a day's alerts are raised when its logs are complete (end of
+  day). Time-to-detect is measured from the user's first red-team event in
+  the split to that point. That is conservative: an hourly scorer (Phase 10)
+  can only do better.
+
+### No leakage, by construction
+- Features for day `d` use day `d` itself plus history from days before `d`
+  (first-seen destinations). Days are processed in order, and history is
+  updated after the day's row is built. A test rebuilds with fewer days and
+  checks that earlier rows are identical.
+- Detectors receive only fit-window rows in `fit`. A test uses a spy detector
+  to confirm it never sees validation or test days.
+- Labels are joined after scoring, in `evaluation/` only. Another test checks
+  that scores are identical with and without labels.
+- Nothing is tuned yet. Budgets (10, 25 and 50 alerts a day) are fixed in
+  advance, so the validation window is only reported. From Phase 4 it is the
+  only window used for choices.
+
+### Metrics for extreme imbalance
+- **PR-AUC (primary):** with 0.03% positives in test, ROC-AUC flatters. The
+  real results show it: the Isolation Forest has the best validation ROC-AUC
+  (0.844) yet a PR-AUC of only 0.015.
+- **Precision and recall at K per day:** the top K user-days of each day are
+  alerted. Ties are broken at random with the run's seed, so a heuristic with
+  many tied scores is not credited with a lucky order.
+- **Users caught, and new users caught:** 30 of the 39 test-window red-team
+  users were already active earlier. Counting users new to the split stops a
+  detector from looking good only by re-flagging the same accounts.
+
+### Confidence intervals: cluster bootstrap over users
+- **Decision:** resample users with replacement, keeping all their days
+  (1,000 resamples). All detectors use the same resamples.
+- **Why:** one user's days are correlated. Resampling user-days as if they
+  were independent would make intervals too narrow.
+- **How it stays fast:** a resample is the same as integer weights on rows.
+  With the ranking sorted once, weighted PR-AUC and ROC-AUC are cumulative
+  sums, about 1 ms each. `evaluation/ranking.py` matches sklearn exactly
+  (fuzz-tested with ties and weights).
+- **Seeds:** stochastic methods run with 5 seeds (mean ± std). Intervals are
+  computed on the first seed's run.
+
+### Baselines
+`random`, `failed_logins` (failed events that day), `distinct_destinations`,
+`first_seen_destinations` (destinations not seen on any earlier day) and
+`isolation_forest` (the Phase 1 pipeline on the Phase 1 features computed per
+user-day, fitted on the fit window, with its anomaly score used as a ranking).
+They live in `models/baselines.py` behind the `fit(train, seed)` /
+`score(rows)` interface that Phase 6 detectors will share.
+
+### Results on real data (`docs/results/phase3/`)
+Test window, days 15-29: 148,738 user-days, 48 positive, 39 red-team users.
+
+| Method | PR-AUC [95% CI] | ROC-AUC | Users caught @50/day | New users caught @50/day |
+| --- | --- | ---: | ---: | ---: |
+| random | 0.0003 [0.0002, 0.0007] | 0.485 | 0.2 of 39 | 0.2 of 9 |
+| failed_logins | 0.0004 [0.0002, 0.0009] | 0.565 | 0 of 39 | 0 of 9 |
+| distinct_destinations | **0.0315** [0.0018, 0.1467] | 0.758 | 6 of 39 | 0 of 9 |
+| first_seen_destinations | 0.0005 [0.0002, 0.0012] | 0.609 | 0 of 39 | 0 of 9 |
+| isolation_forest | 0.0030 ± 0.0007 [0.0008, 0.0098] | 0.775 | 2 of 39 | 0 of 9 |
+
+What this says:
+- **The bar to beat is `distinct_destinations`**: a one-line heuristic, best
+  on both validation (PR-AUC 0.086) and test (0.032).
+- **The Phase 1 Isolation Forest loses to that heuristic** on PR-AUC in both
+  windows, despite a higher ROC-AUC. Busy but legitimate users fill its top
+  ranks.
+- **Failed logins carry almost no signal** here: test PR-AUC 0.0004 against
+  0.0003 for random.
+- **First-seen destinations work on validation (0.055) but collapse on test
+  (0.0005).** One hypothesis, to test in Phase 4: test-window attackers
+  mostly reuse accounts and hosts already touched earlier, so their
+  destinations are no longer "first seen".
+- **No method catches any of the 9 new test-window users** at up to 50
+  alerts a day. Intervals are wide (39 users), so test differences between
+  close methods are not yet meaningful.
+
+### Runtime (16-core, 24 GB Windows laptop)
+`sentinelgraph evaluate` took 196 s in total: 125 s to build 301,462 user-day
+rows from 509 M events (peak 2.4 GB), then about 70 s for 5 methods × 5
+seeds × 2 splits with 1,000 bootstrap resamples.
+
+## Known limitations carried into Phase 4
+- The Phase 1 demo pipeline (`sentinelgraph run`) still aggregates over its
+  whole input. It is kept as a demo only; all evaluation goes through the
+  harness.
+- First-seen history starts on day 0, so day-0 counts are inflated. Day 0
+  lies in the fit window, which absorbs this.
 - The profile has no progress log or peak-memory figure. Its full run took
   9 minutes, and about 1.9 GB of memory was observed once while it ran.

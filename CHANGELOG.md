@@ -4,6 +4,39 @@ All notable changes are listed here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow
 [Semantic Versioning](https://semver.org/).
 
+## [0.4.0] - Phase 3: evaluation harness
+
+### Added
+- `sentinelgraph build-features`: one row per user-day, streamed one day at a
+  time: the Phase 1 features computed per day, plus first-seen destination
+  hosts using only earlier days.
+- `sentinelgraph evaluate` / `make evaluate`: fits every detector on the fit
+  window (days 0-7) and evaluates on validate (8-14) and test (15-29).
+  Metrics: PR-AUC, ROC-AUC, precision and recall at 10, 25 and 50 alerts per
+  day, red-team users caught (also counting only users new to the split),
+  median time-to-detect, and a user-level rollup. 95% intervals come from a
+  cluster bootstrap over users, and stochastic methods run with 5 seeds.
+  Features are rebuilt automatically if missing or built for other days.
+  Writes `metrics.json`, `comparison.md` and `pr_curves.png`.
+- Baselines behind one `fit` / `score` interface: random, failed logins,
+  distinct destinations, first-seen destinations, and the Phase 1 Isolation
+  Forest used as a ranking.
+- Fast weighted PR-AUC and ROC-AUC (`evaluation/ranking.py`), tested to match
+  sklearn with ties and weights.
+- Real-data results in `docs/results/phase3/`. On the test window the best
+  baseline is distinct destinations (PR-AUC 0.0315, 95% CI 0.0018-0.1467;
+  random 0.0003). The Isolation Forest reaches 0.0030.
+- `evaluation` section in the config; `paths.features_dir`.
+- CI runs the harness end to end on synthetic data.
+- Dependency: matplotlib.
+
+### Changed
+- The synthetic fixture gains one attacker on day 2, so the synthetic test
+  split has a positive. It comes from the separate random stream, so earlier
+  rows are unchanged (27,188 auth and 261 red-team events).
+- Run metadata (git commit, peak memory) moved to `utils/run_info.py`, and
+  account-filtering policies to `ingest/accounts.py`.
+
 ## [0.3.0] - Phase 2: data pipeline and data card
 
 ### Added

@@ -13,7 +13,7 @@ CLI := $(BIN)/sentinelgraph
 
 .DEFAULT_GOAL := help
 .PHONY: help setup lock lint format typecheck test check run-synthetic synthetic \
-        ingest ingest-synthetic profile features train evaluate serve dashboard clean
+        ingest ingest-synthetic profile features train evaluate evaluate-synthetic serve dashboard clean
 
 help:  ## List targets
 	@grep -E '^[a-zA-Z_-]+:.*?## ' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*?## "}; {printf "  %-15s %s\n", $$1, $$2}'
@@ -59,14 +59,17 @@ ingest-synthetic:  ## Ingest the synthetic fixture instead (no LANL data needed)
 profile:  ## Data profile of ingested data -> results/data/
 	$(CLI) profile
 
-features:  ## Phase 4
+features:  ## Build user-day features for the evaluation days -> data/features/
 	$(CLI) build-features
 
 train:  ## Phase 6
 	$(CLI) train
 
-evaluate:  ## Phase 3
+evaluate:  ## Baseline comparison on held-out days -> results/evaluation/
 	$(CLI) evaluate
+
+evaluate-synthetic:  ## The same harness on the synthetic fixture (no LANL data needed)
+	$(CLI) evaluate --synthetic
 
 serve:  ## Phase 11
 	$(CLI) serve
