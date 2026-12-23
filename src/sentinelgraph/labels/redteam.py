@@ -21,3 +21,16 @@ def load_redteam_parquet(parquet_dir: Path) -> pd.DataFrame:
     if not path.is_file():
         raise FileNotFoundError(f"No ingested red-team data at {path}; run `sentinelgraph ingest`.")
     return pd.read_parquet(path)
+
+
+def user_day_labels(redteam: pd.DataFrame) -> pd.DataFrame:
+    """One row per red-team (user, day): event count and first event time.
+
+    ``redteam`` is the output of :func:`load_redteam_parquet` (it has ``day``).
+    A user-day is positive if it has at least one red-team event.
+    """
+    return (
+        redteam.groupby(["user", "day"], as_index=False)
+        .agg(redteam_events=("timestamp", "size"), first_redteam_ts=("timestamp", "min"))
+        .sort_values(["day", "user"], ignore_index=True)
+    )

@@ -20,6 +20,7 @@ from typing import Any
 
 import pandas as pd
 
+from sentinelgraph.ingest.accounts import POLICIES
 from sentinelgraph.ingest.chunked import SECONDS_PER_DAY
 from sentinelgraph.ingest.dataset import available_days, iter_auth_batches
 from sentinelgraph.labels.redteam import load_redteam_parquet
@@ -27,12 +28,6 @@ from sentinelgraph.utils.logging_utils import fields, get_logger
 
 logger = get_logger(__name__)
 
-# Which source-account types each policy keeps.
-POLICIES: dict[str, tuple[str, ...]] = {
-    "all_accounts": ("user", "machine", "anonymous", "system", "other"),
-    "exclude_machine_anonymous": ("user", "system", "other"),
-    "users_only": ("user",),
-}
 UNKNOWN_VALUE = "?"
 _PROFILE_COLUMNS = [
     "timestamp",

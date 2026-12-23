@@ -71,9 +71,7 @@ def test_run_rejects_bad_contamination():
 @pytest.mark.parametrize(
     ("command", "phase"),
     [
-        ("build-features", 4),
         ("train", 6),
-        ("evaluate", 3),
         ("explain", 7),
         ("stream", 10),
         ("serve", 11),
@@ -97,7 +95,7 @@ def test_ingest_and_profile_commands(tmp_path):
     args = ["ingest", "--synthetic", "--output-dir", str(out), "--start-day", "0", "--end-day", "2"]
     result = runner.invoke(app, args)
     assert result.exit_code == 0, result.output
-    assert "27,129 rows written" in result.output
+    assert "27,188 rows written" in result.output
     assert (out / "redteam.parquet").is_file()
 
     again = runner.invoke(app, args)  # refuses to overwrite silently

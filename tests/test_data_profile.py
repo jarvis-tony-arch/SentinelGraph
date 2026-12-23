@@ -53,7 +53,7 @@ def test_redteam_section(profile, raw):
     _, rt = raw
     section = profile["redteam"]
     assert section["events"] == len(rt)
-    assert section["unique_users"] == rt["user"].nunique() == 6
+    assert section["unique_users"] == rt["user"].nunique() == 7
     assert section["first_event_seconds"] == rt["timestamp"].min()
     assert sum(section["events_per_day"].values()) == len(rt)
     # One planted red-team user never appears in the auth log.
@@ -66,7 +66,7 @@ def test_policies(profile, raw):
     policies = profile["policies"]
     users_only = policies["users_only"]
     assert users_only["accounts"] == auth.loc[auth["kind"] == "user", "source_user"].nunique()
-    assert users_only["positive_accounts"] == 5
+    assert users_only["positive_accounts"] == 6  # 5 early attackers + the late one (U180)
     assert users_only["redteam_users_not_observed"] == 1
     observed = rt.assign(day=rt["timestamp"] // 86400).merge(
         auth[["source_user", "day"]].drop_duplicates(),
@@ -80,7 +80,7 @@ def test_policies(profile, raw):
         > policies["exclude_machine_anonymous"]["accounts"]
         > users_only["accounts"]
     )
-    assert {p["positive_accounts"] for p in policies.values()} == {5}
+    assert {p["positive_accounts"] for p in policies.values()} == {6}
 
 
 def test_batch_size_does_not_change_profile(ingested, profile):

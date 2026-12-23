@@ -60,18 +60,21 @@ def iter_auth_batches(
     day: int,
     columns: Sequence[str] | None = None,
     batch_rows: int = 1_000_000,
+    row_filter: ds.Expression | None = None,
 ) -> Iterator[pd.DataFrame]:
     """Yield one day's events in batches of at most ``batch_rows`` rows.
 
     Use this instead of :func:`read_auth` when a single day may not fit in
     memory (a LANL day can hold tens of millions of events). Batches are in
-    file order, which is time order for LANL.
+    file order, which is time order for LANL. ``row_filter`` is an optional
+    extra pyarrow expression, e.g. ``ds.field("source_account_type") == "user"``.
     """
     dataset = auth_dataset(parquet_dir)
     selected = None if columns is None else list(columns)
-    for batch in dataset.to_batches(
-        columns=selected, filter=ds.field("day") == day, batch_size=batch_rows
-    ):
+    day_filter = ds.field("day") == day
+    if row_filter is not None:
+        day_filter = day_filter & row_filter
+    for batch in dataset.to_batches(columns=selected, filter=day_filter, batch_size=batch_rows):
         if batch.num_rows:
             frame: pd.DataFrame = batch.to_pandas()
             yield frame

@@ -50,7 +50,8 @@ over 3 days, covering:
 - 80 machine accounts and anonymous logons
 - built-in service accounts (`SYSTEM`...), one unclassified account and `?` values
 - 3 noisy-but-benign users
-- 5 red-team accounts that perform lateral movement and credential guessing
+- 5 red-team accounts that perform lateral movement and credential guessing on days 0-1,
+  and 1 more on day 2 so the synthetic test split has a positive
 - 1 red-team account that never appears in the auth log
 
 The attackers are deliberately easy to find. The fixture tests the code, not the model.

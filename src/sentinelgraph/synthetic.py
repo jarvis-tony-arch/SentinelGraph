@@ -40,6 +40,7 @@ SERVERS = [f"C{i}" for i in range(1, 21)]
 NOISY_USERS = ["U40", "U77", "U151"]
 REDTEAM_USERS = ["U66", "U101", "U212", "U250", "U289"]
 REDTEAM_UNOBSERVED = ["U9999"]  # in ground truth but absent from auth sample
+LATE_REDTEAM_USER = "U180"  # attacks on day 2 only, so the test split has a positive
 
 
 def _user(name: str) -> str:
@@ -171,6 +172,20 @@ def generate(seed: int = 7) -> tuple[list[tuple[object, ...]], list[tuple[object
             "LogOn",
             "Success",
         )
+
+    # A late attacker, active only on day 2 (an ordinary user until then).
+    user = _user(LATE_REDTEAM_USER)
+    current = f"C{extra.integers(100, N_COMPUTERS)}"
+    t = 2 * DAY + 3 * 3600
+    for _ in range(30):
+        t += int(extra.integers(30, 600))
+        target = f"C{extra.integers(21, N_COMPUTERS)}"
+        for _ in range(int(extra.integers(0, 3))):
+            event(t, user, user, current, target, "NTLM", "Network", "LogOn", "Fail")
+        event(t + 1, user, user, current, target, "NTLM", "Network", "LogOn", "Success")
+        redteam.append((t + 1, user, current, target))
+        if extra.random() < 0.5:
+            current = target
 
     for name in REDTEAM_UNOBSERVED:
         redteam.append((DURATION - 10, _user(name), "C1", "C2"))

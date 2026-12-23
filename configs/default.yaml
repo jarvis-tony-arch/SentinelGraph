@@ -11,6 +11,7 @@ paths:
   redteam_file: data/raw/redteam.txt.gz
   parquet_dir: data/parquet       # output of `sentinelgraph ingest`
   results_dir: results            # reports and metrics
+  features_dir: data/features     # output of `sentinelgraph build-features`
 
 data:
   nrows: null                     # null = read the whole file
@@ -55,6 +56,18 @@ model:
     - unique_logon_types
     - cross_user_events
     - active_time_span
+
+evaluation:                       # Phase 3 harness; days are inclusive [first, last]
+  splits:
+    fit: [0, 7]
+    validate: [8, 14]
+    test: [15, 29]
+  population: users_only          # all_accounts | exclude_machine_anonymous | users_only
+  budgets: [10, 25, 50]           # alerts per day
+  seeds: [0, 1, 2, 3, 4]
+  bootstrap_samples: 1000         # resamples of users for confidence intervals
+  bootstrap_seed: 0
+  confidence: 0.95
 
 logging:
   level: INFO

@@ -19,6 +19,7 @@ from sentinelgraph.config.settings import (
     FIXTURES_DIR,
     SYNTHETIC_AUTH_FILE,
     SYNTHETIC_REDTEAM_FILE,
+    SYNTHETIC_SPLITS,
     Settings,
     load_settings,
 )
@@ -281,9 +282,38 @@ def splits(
 
 
 @app.command("build-features")
-def build_features() -> None:
-    """Build per-user, per-day features (Phase 4)."""
-    _planned("build-features", 4, "the feature store")
+def build_features(
+    config: ConfigOption = None,
+    parquet_dir: Annotated[
+        Path | None, typer.Option(help="Ingested Parquet (default: paths.parquet_dir).")
+    ] = None,
+    output_dir: Annotated[
+        Path | None, typer.Option(help="Feature folder (default: paths.features_dir).")
+    ] = None,
+    verbose: VerboseOption = False,
+    json_logs: JsonLogsOption = False,
+) -> None:
+    """Build per user-day features for the evaluation days (fit start to test end)."""
+    from sentinelgraph.features.daily import write_user_day_features
+
+    settings = _init(config, verbose, json_logs)
+    splits = settings.evaluation.splits
+    try:
+        path, manifest = write_user_day_features(
+            parquet_dir or settings.paths.parquet_dir,
+            output_dir or settings.paths.features_dir,
+            splits["fit"][0],
+            splits["test"][1],
+            settings.evaluation.population,
+        )
+    except (FileNotFoundError, ValueError) as exc:
+        typer.echo(f"{exc}", err=True)
+        raise typer.Exit(code=1) from exc
+    typer.echo(
+        f"{manifest['user_days']:,} user-days for {manifest['users']:,} users, days "
+        f"{manifest['first_day']}-{manifest['last_day']}, {manifest['runtime_seconds']} s, "
+        f"peak memory {manifest['peak_rss_mb']} MB -> {path}"
+    )
 
 
 @app.command()
@@ -293,9 +323,61 @@ def train() -> None:
 
 
 @app.command()
-def evaluate() -> None:
-    """Time-split evaluation with baselines and confidence intervals (Phase 3)."""
-    _planned("evaluate", 3, "the evaluation harness")
+def evaluate(
+    config: ConfigOption = None,
+    synthetic: Annotated[
+        bool,
+        typer.Option(
+            "--synthetic",
+            help="Evaluate on the bundled synthetic data (days 0/1/2 as fit/validate/test).",
+        ),
+    ] = False,
+    parquet_dir: Annotated[
+        Path | None, typer.Option(help="Ingested Parquet (default: paths.parquet_dir).")
+    ] = None,
+    features_dir: Annotated[
+        Path | None, typer.Option(help="User-day features (default: paths.features_dir).")
+    ] = None,
+    output_dir: Annotated[
+        Path | None, typer.Option(help="Results folder (default: <results_dir>/evaluation).")
+    ] = None,
+    rebuild_features: Annotated[
+        bool, typer.Option("--rebuild-features", help="Rebuild features even if up to date.")
+    ] = False,
+    verbose: VerboseOption = False,
+    json_logs: JsonLogsOption = False,
+) -> None:
+    """Time-split evaluation of the baselines, with confidence intervals.
+
+    Builds the user-day features first if they are missing or were built for
+    other days. Writes metrics.json, comparison.md and pr_curves.png.
+    """
+    import tempfile
+
+    from sentinelgraph.evaluation.run import run_evaluation
+
+    settings = _init(config, verbose, json_logs)
+    with tempfile.TemporaryDirectory() as tmp:
+        if synthetic:
+            from sentinelgraph.ingest.chunked import ingest_auth, ingest_redteam
+
+            settings.evaluation.splits = dict(SYNTHETIC_SPLITS)
+            source = Path(tmp) / "parquet"
+            ingest_auth(SYNTHETIC_AUTH_FILE, source, settings.ingest, settings.accounts)
+            ingest_redteam(SYNTHETIC_REDTEAM_FILE, source, settings.accounts)
+            feats = Path(tmp) / "features"
+            target = output_dir or settings.paths.results_dir / "evaluation_synthetic"
+        else:
+            source = parquet_dir or settings.paths.parquet_dir
+            feats = features_dir or settings.paths.features_dir
+            target = output_dir or settings.paths.results_dir / "evaluation"
+        try:
+            paths, _ = run_evaluation(settings, source, feats, target, rebuild_features)
+        except (FileNotFoundError, ValueError) as exc:
+            typer.echo(f"{exc}", err=True)
+            raise typer.Exit(code=1) from exc
+        typer.echo(paths["markdown"].read_text(encoding="utf-8"))
+        typer.echo("Wrote " + ", ".join(str(p) for p in paths.values()))
 
 
 @app.command()

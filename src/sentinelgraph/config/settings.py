@@ -80,6 +80,7 @@ class PathsConfig(_Section):
     redteam_file: Path = Path("data/raw/redteam.txt.gz")
     parquet_dir: Path = Path("data/parquet")
     results_dir: Path = Path("results")
+    features_dir: Path = Path("data/features")
 
     @field_validator("*", mode="after")
     @classmethod
@@ -158,6 +159,45 @@ class ModelConfig(_Section):
         return self
 
 
+SPLIT_NAMES = ("fit", "validate", "test")
+# The synthetic fixture covers days 0-2: one day per split.
+SYNTHETIC_SPLITS: dict[str, tuple[int, int]] = {"fit": (0, 0), "validate": (1, 1), "test": (2, 2)}
+
+
+class EvaluationConfig(_Section):
+    """Time-split evaluation harness (Phase 3). Days are inclusive ``[first, last]``."""
+
+    # Fit / validate / test windows by day (docs/DESIGN.md, Phase 2).
+    splits: dict[str, tuple[int, int]] = Field(
+        default_factory=lambda: {"fit": (0, 7), "validate": (8, 14), "test": (15, 29)}
+    )
+    # Account types scored (an entry of sentinelgraph.ingest.accounts.POLICIES).
+    population: Literal["all_accounts", "exclude_machine_anonymous", "users_only"] = "users_only"
+    # Analyst alert budgets: alerts per day.
+    budgets: list[int] = Field(default_factory=lambda: [10, 25, 50], min_length=1)
+    # Seeds for stochastic methods (and for random tie-breaking in top-K).
+    seeds: list[int] = Field(default_factory=lambda: [0, 1, 2, 3, 4], min_length=1)
+    bootstrap_samples: int = Field(default=1000, ge=0)
+    bootstrap_seed: int = 0
+    confidence: float = Field(default=0.95, gt=0, lt=1)
+
+    @model_validator(mode="after")
+    def _valid_splits(self) -> "EvaluationConfig":
+        if set(self.splits) != set(SPLIT_NAMES):
+            raise ValueError(f"splits must define exactly {list(SPLIT_NAMES)}")
+        previous_last = -1
+        for name in SPLIT_NAMES:
+            first, last = self.splits[name]
+            if first < 0 or last < first:
+                raise ValueError(f"split {name!r} must satisfy 0 <= first <= last")
+            if first <= previous_last:
+                raise ValueError(f"split {name!r} must start after the previous split ends")
+            previous_last = last
+        if any(k < 1 for k in self.budgets):
+            raise ValueError("budgets must be positive")
+        return self
+
+
 class LoggingConfig(_Section):
     level: Literal["DEBUG", "INFO", "WARNING", "ERROR"] = "INFO"
     format: Literal["text", "json"] = "text"
@@ -180,6 +220,7 @@ class Settings(BaseSettings):
     rules: RulesConfig = Field(default_factory=RulesConfig)
     features: FeaturesConfig = Field(default_factory=FeaturesConfig)
     model: ModelConfig = Field(default_factory=ModelConfig)
+    evaluation: EvaluationConfig = Field(default_factory=EvaluationConfig)
     logging: LoggingConfig = Field(default_factory=LoggingConfig)
 
     @classmethod

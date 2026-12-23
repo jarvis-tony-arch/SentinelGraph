@@ -14,6 +14,14 @@ import pandas as pd
 
 ACCOUNT_TYPES = ("user", "machine", "anonymous", "system", "other")
 
+# Account-filtering policies: which source-account types each one keeps.
+# `users_only` is the detection population (docs/DESIGN.md, Phase 2).
+POLICIES: dict[str, tuple[str, ...]] = {
+    "all_accounts": ACCOUNT_TYPES,
+    "exclude_machine_anonymous": ("user", "system", "other"),
+    "users_only": ("user",),
+}
+
 DEFAULT_USER_PATTERN = r"^U\d+$"
 DEFAULT_SYSTEM_ACCOUNTS = ("SYSTEM", "LOCAL SERVICE", "NETWORK SERVICE")
 

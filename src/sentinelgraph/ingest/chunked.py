@@ -24,7 +24,6 @@ Design choices:
 import csv
 import json
 import shutil
-import subprocess
 import time
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
@@ -33,7 +32,6 @@ from typing import Any
 
 import numpy as np
 import pandas as pd
-import psutil
 import pyarrow as pa
 import pyarrow.csv as pacsv
 import pyarrow.parquet as pq
@@ -48,6 +46,7 @@ from sentinelgraph.config.settings import (
 from sentinelgraph.ingest.accounts import classify_accounts
 from sentinelgraph.ingest.schema import AUTH_RAW_SCHEMA, REDTEAM_RAW_SCHEMA, validate_raw
 from sentinelgraph.utils.logging_utils import fields, get_logger
+from sentinelgraph.utils.run_info import PeakMemory, git_commit
 
 logger = get_logger(__name__)
 
@@ -68,20 +67,6 @@ AUTH_ARROW_SCHEMA = pa.schema(
 
 def _compression(cfg: IngestConfig) -> str | None:
     return None if cfg.compression == "none" else cfg.compression
-
-
-def _git_commit() -> str | None:
-    try:
-        out = subprocess.run(
-            ["git", "rev-parse", "HEAD"],
-            capture_output=True,
-            text=True,
-            check=True,
-            cwd=Path(__file__).parent,
-        )
-    except (OSError, subprocess.CalledProcessError):
-        return None
-    return out.stdout.strip() or None
 
 
 def _prepare_output(path: Path, overwrite: bool) -> None:
@@ -125,21 +110,6 @@ class _RejectLog:
             writer = csv.writer(fh)
             writer.writerow(["reason", "raw_row"])
             writer.writerows(self.samples)
-
-
-class _PeakMemory:
-    """Track peak resident memory (works on Linux, macOS and Windows)."""
-
-    def __init__(self) -> None:
-        self._process = psutil.Process()
-        self.peak = 0
-
-    def sample(self) -> None:
-        self.peak = max(self.peak, self._process.memory_info().rss)
-
-    @property
-    def peak_mb(self) -> float:
-        return round(self.peak / 2**20, 1)
 
 
 def _open_text_csv(
@@ -213,7 +183,7 @@ def ingest_auth(
 
     started = datetime.now(UTC)
     clock = time.perf_counter()
-    memory = _PeakMemory()
+    memory = PeakMemory()
     rejects = _RejectLog(cfg.max_reject_samples)
 
     reader = _open_text_csv(source, AUTH_COLUMNS, cfg.block_size_mb, rejects)
@@ -313,7 +283,7 @@ def ingest_auth(
         "peak_rss_mb": memory.peak_mb,
         "config": {"ingest": cfg.model_dump(), "accounts": accounts.model_dump()},
         "sentinelgraph_version": __version__,
-        "git_commit": _git_commit(),
+        "git_commit": git_commit(),
         "started_utc": started.isoformat(timespec="seconds"),
     }
     (output_dir / AUTH_MANIFEST).write_text(
@@ -384,7 +354,7 @@ def ingest_redteam(
         "rejected_by_reason": dict(sorted(rejects.counts.items())),
         "runtime_seconds": round(time.perf_counter() - clock, 2),
         "sentinelgraph_version": __version__,
-        "git_commit": _git_commit(),
+        "git_commit": git_commit(),
     }
     (output_dir / REDTEAM_MANIFEST).write_text(
         json.dumps(manifest, indent=2) + "\n", encoding="utf-8", newline="\n"

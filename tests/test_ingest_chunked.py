@@ -210,7 +210,7 @@ def test_invalid_day_window_config():
 def test_ingest_redteam_synthetic(tmp_path):
     m = ingest_redteam(SYNTHETIC_REDTEAM_FILE, tmp_path)
     df = pd.read_parquet(tmp_path / "redteam.parquet")
-    assert m["rows_written"] == len(df) == 231
+    assert m["rows_written"] == len(df) == 261
     assert (df["day"] == df["timestamp"] // 86400).all()
     assert set(df["account_type"]) == {"user"}
 
@@ -236,13 +236,13 @@ def test_ingest_redteam_wrong_column_count(tmp_path):
 # --------------------------------------------------------------------------- #
 def test_dataset_helpers(tmp_path):
     ingest_auth(SYNTHETIC_AUTH_FILE, tmp_path)
-    assert auth_dataset(tmp_path).count_rows() == 27129
+    assert auth_dataset(tmp_path).count_rows() == 27188
     subset = read_auth(tmp_path, days=[2], columns=["source_user"])
     assert list(subset.columns) == ["source_user", "day"]
     assert set(subset["day"]) == {2}
     seen = [(day, len(df)) for day, df in iter_auth_days(tmp_path, columns=["timestamp"])]
     assert [d for d, _ in seen] == [0, 1, 2]
-    assert sum(n for _, n in seen) == 27129
+    assert sum(n for _, n in seen) == 27188
 
 
 def test_dataset_helpers_missing(tmp_path):
