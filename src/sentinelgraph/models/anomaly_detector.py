@@ -16,24 +16,31 @@ from sentinelgraph.utils.logging_utils import fields, get_logger
 logger = get_logger(__name__)
 
 
+def signed_log1p(x: np.ndarray) -> np.ndarray:
+    """``log1p`` for counts, mirrored for signed features such as z-scores."""
+    out: np.ndarray = np.sign(x) * np.log1p(np.abs(x))
+    return out
+
+
 def build_model(
     contamination: float = 0.02,
     n_estimators: int = 200,
     random_state: int = 42,
 ) -> Pipeline:
-    """Create the detection pipeline: log1p -> standard scaling -> Isolation Forest.
+    """Create the detection pipeline: signed log1p -> standard scaling -> Isolation Forest.
 
     Design choices:
     * Isolation Forest isolates points with random splits; outliers need fewer
       splits. It needs no labels and copes with mixed-scale features.
     * Authentication counts are heavily right-skewed, so ``log1p`` stops a few
-      very busy accounts dominating the scaled feature space.
+      very busy accounts dominating the scaled feature space. It is mirrored
+      for negative values (z-scores), and unchanged for counts.
     * Bundling all steps in one sklearn ``Pipeline`` means one object to save,
       and the scaler can never be applied with statistics from other data.
     """
     return Pipeline(
         steps=[
-            ("log", FunctionTransformer(np.log1p, feature_names_out="one-to-one")),
+            ("log", FunctionTransformer(signed_log1p, feature_names_out="one-to-one")),
             ("scaler", StandardScaler()),
             (
                 "model",

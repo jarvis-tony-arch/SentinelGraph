@@ -10,7 +10,9 @@ from sentinelgraph.config.settings import Settings
 from sentinelgraph.evaluation.comparison import write_results
 from sentinelgraph.evaluation.harness import evaluate_detectors
 from sentinelgraph.features.daily import (
+    FEATURES_MANIFEST,
     USER_DAY_FILE,
+    feature_settings,
     load_user_day_features,
     write_user_day_features,
 )
@@ -32,24 +34,22 @@ def ensure_features(
 ) -> Path:
     """Return the user-day feature table, building it if missing or stale.
 
-    The table is rebuilt when its day range or population differ from the
-    configuration, so a changed split can never be evaluated on old features.
+    The table is rebuilt when its day range, population, feature settings or
+    feature version differ from the configuration, so changed settings can
+    never be evaluated on old features.
     """
     first, last = _feature_days(settings)
+    population = settings.evaluation.population
     path = features_dir / USER_DAY_FILE
-    manifest_path = features_dir / "manifest_features.json"
+    manifest_path = features_dir / FEATURES_MANIFEST
+    wanted = feature_settings(population, first, last, settings.features)
     if path.is_file() and manifest_path.is_file() and not rebuild:
         manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
-        same = (
-            manifest.get("first_day") == first
-            and manifest.get("last_day") == last
-            and manifest.get("population") == settings.evaluation.population
-        )
-        if same:
+        if all(manifest.get(key) == value for key, value in wanted.items()):
             logger.info("features_reused", extra=fields(path=path))
             return path
         logger.info("features_stale", extra=fields(path=path))
-    write_user_day_features(parquet_dir, features_dir, first, last, settings.evaluation.population)
+    write_user_day_features(parquet_dir, features_dir, first, last, population, settings.features)
     return path
 
 

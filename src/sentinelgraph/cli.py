@@ -305,6 +305,7 @@ def build_features(
             splits["fit"][0],
             splits["test"][1],
             settings.evaluation.population,
+            settings.features,
         )
     except (FileNotFoundError, ValueError) as exc:
         typer.echo(f"{exc}", err=True)
@@ -322,39 +323,24 @@ def train() -> None:
     _planned("train", 6, "time-split detector training")
 
 
-@app.command()
-def evaluate(
-    config: ConfigOption = None,
-    synthetic: Annotated[
-        bool,
-        typer.Option(
-            "--synthetic",
-            help="Evaluate on the bundled synthetic data (days 0/1/2 as fit/validate/test).",
-        ),
-    ] = False,
-    parquet_dir: Annotated[
-        Path | None, typer.Option(help="Ingested Parquet (default: paths.parquet_dir).")
-    ] = None,
-    features_dir: Annotated[
-        Path | None, typer.Option(help="User-day features (default: paths.features_dir).")
-    ] = None,
-    output_dir: Annotated[
-        Path | None, typer.Option(help="Results folder (default: <results_dir>/evaluation).")
-    ] = None,
-    rebuild_features: Annotated[
-        bool, typer.Option("--rebuild-features", help="Rebuild features even if up to date.")
-    ] = False,
-    verbose: VerboseOption = False,
-    json_logs: JsonLogsOption = False,
+def _evaluation_command(
+    kind: str,
+    config: Path | None,
+    synthetic: bool,
+    parquet_dir: Path | None,
+    features_dir: Path | None,
+    output_dir: Path | None,
+    rebuild_features: bool,
+    verbose: bool,
+    json_logs: bool,
 ) -> None:
-    """Time-split evaluation of the baselines, with confidence intervals.
-
-    Builds the user-day features first if they are missing or were built for
-    other days. Writes metrics.json, comparison.md and pr_curves.png.
-    """
+    """Shared body of `evaluate` and `ablate`: pick the data, run, print the report."""
     import tempfile
 
-    from sentinelgraph.evaluation.run import run_evaluation
+    if kind == "ablation":
+        from sentinelgraph.evaluation.ablation import run_ablation as runner
+    else:
+        from sentinelgraph.evaluation.run import run_evaluation as runner
 
     settings = _init(config, verbose, json_logs)
     with tempfile.TemporaryDirectory() as tmp:
@@ -366,18 +352,98 @@ def evaluate(
             ingest_auth(SYNTHETIC_AUTH_FILE, source, settings.ingest, settings.accounts)
             ingest_redteam(SYNTHETIC_REDTEAM_FILE, source, settings.accounts)
             feats = Path(tmp) / "features"
-            target = output_dir or settings.paths.results_dir / "evaluation_synthetic"
+            target = output_dir or settings.paths.results_dir / f"{kind}_synthetic"
         else:
             source = parquet_dir or settings.paths.parquet_dir
             feats = features_dir or settings.paths.features_dir
-            target = output_dir or settings.paths.results_dir / "evaluation"
+            target = output_dir or settings.paths.results_dir / kind
         try:
-            paths, _ = run_evaluation(settings, source, feats, target, rebuild_features)
+            paths, _ = runner(settings, source, feats, target, rebuild_features)
         except (FileNotFoundError, ValueError) as exc:
             typer.echo(f"{exc}", err=True)
             raise typer.Exit(code=1) from exc
         typer.echo(paths["markdown"].read_text(encoding="utf-8"))
         typer.echo("Wrote " + ", ".join(str(p) for p in paths.values()))
+
+
+SyntheticEvalOption = Annotated[
+    bool,
+    typer.Option(
+        "--synthetic",
+        help="Use the bundled synthetic data (days 0/1/2 as fit/validate/test).",
+    ),
+]
+ParquetDirOption = Annotated[
+    Path | None, typer.Option(help="Ingested Parquet (default: paths.parquet_dir).")
+]
+FeaturesDirOption = Annotated[
+    Path | None, typer.Option(help="User-day features (default: paths.features_dir).")
+]
+RebuildOption = Annotated[
+    bool, typer.Option("--rebuild-features", help="Rebuild features even if up to date.")
+]
+
+
+@app.command()
+def evaluate(
+    config: ConfigOption = None,
+    synthetic: SyntheticEvalOption = False,
+    parquet_dir: ParquetDirOption = None,
+    features_dir: FeaturesDirOption = None,
+    output_dir: Annotated[
+        Path | None, typer.Option(help="Results folder (default: <results_dir>/evaluation).")
+    ] = None,
+    rebuild_features: RebuildOption = False,
+    verbose: VerboseOption = False,
+    json_logs: JsonLogsOption = False,
+) -> None:
+    """Time-split evaluation of the baselines, with confidence intervals.
+
+    Builds the user-day features first if they are missing or stale. Writes
+    metrics.json, comparison.md and pr_curves.png.
+    """
+    _evaluation_command(
+        "evaluation",
+        config,
+        synthetic,
+        parquet_dir,
+        features_dir,
+        output_dir,
+        rebuild_features,
+        verbose,
+        json_logs,
+    )
+
+
+@app.command()
+def ablate(
+    config: ConfigOption = None,
+    synthetic: SyntheticEvalOption = False,
+    parquet_dir: ParquetDirOption = None,
+    features_dir: FeaturesDirOption = None,
+    output_dir: Annotated[
+        Path | None, typer.Option(help="Results folder (default: <results_dir>/ablation).")
+    ] = None,
+    rebuild_features: RebuildOption = False,
+    verbose: VerboseOption = False,
+    json_logs: JsonLogsOption = False,
+) -> None:
+    """Feature-family ablation: PR-AUC change as each family is added.
+
+    Same splits and features as `evaluate`. Writes metrics.json, ablation.md
+    and ablation.png.
+    """
+    _evaluation_command(
+        "ablation",
+        config,
+        synthetic,
+        parquet_dir,
+        features_dir,
+        output_dir,
+        rebuild_features,
+        verbose,
+        json_logs,
+    )
 
 
 @app.command()

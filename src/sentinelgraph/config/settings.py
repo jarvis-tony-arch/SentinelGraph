@@ -143,6 +143,22 @@ class FeaturesConfig(_Section):
             "unique_source_computers": 3.0,
         }
     )
+    # User-day features (Phase 4, sentinelgraph.features.daily).
+    bucket_seconds: int = Field(default=600, ge=360, le=3600)  # burst window
+    rare_host_max_users: int = Field(default=2, ge=0)  # "rare": at most this many past users
+    off_hours_min_share: float = Field(default=0.02, ge=0, lt=1)  # hour share counted as usual
+    night_hours: int = Field(default=8, ge=0, le=23)  # quietest hours (from history) = night
+    # Day-of-week (day % 7) of weekend days. LANL gives no dates; days 3-4, 10-11,
+    # ... have half the active accounts (see docs/DATA_CARD.md).
+    weekend_days: list[int] = Field(default_factory=lambda: [3, 4])
+    z_std_floor: float = Field(default=1.0, gt=0)  # avoids huge z-scores for steady users
+
+    @field_validator("weekend_days")
+    @classmethod
+    def _day_of_week(cls, value: list[int]) -> list[int]:
+        if any(not 0 <= d <= 6 for d in value):
+            raise ValueError("weekend_days must be values of day % 7 (0-6)")
+        return value
 
 
 class ModelConfig(_Section):

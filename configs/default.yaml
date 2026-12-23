@@ -40,6 +40,12 @@ features:
     failed_events: 5.0
     failure_rate: 2.0
     unique_source_computers: 3.0
+  bucket_seconds: 600             # burst window for failure bursts and burstiness
+  rare_host_max_users: 2          # a host is rare if at most this many users used it before
+  off_hours_min_share: 0.02       # hours below this share of a user's history are unusual
+  night_hours: 8                  # quietest hours of all earlier days count as night
+  weekend_days: [3, 4]            # day % 7; inferred from event volume (DATA_CARD.md)
+  z_std_floor: 1.0                # minimum std in z-scores against a user's own history
 
 model:
   contamination: 0.02

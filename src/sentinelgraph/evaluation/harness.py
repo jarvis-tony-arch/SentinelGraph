@@ -28,7 +28,8 @@ Uncertainty:
 * 95% confidence intervals come from a cluster bootstrap over users on the
   first seed's run: users are resampled with replacement and keep all their
   user-days, since one user's days are not independent. Every detector sees
-  the same resamples, so intervals are comparable.
+  the same resamples, so intervals are comparable, and the difference between
+  two detectors has a paired interval (:func:`paired_difference`).
 
 Nothing here tunes a threshold: budgets are fixed in advance.
 """
@@ -173,10 +174,10 @@ def _bootstrap(
     ranking: SortedRanking,
     masks: dict[int, np.ndarray],
     cfg: EvaluationConfig,
-) -> dict[str, tuple[float, float]]:
-    """Percentile intervals from a cluster bootstrap over users."""
+) -> tuple[dict[str, tuple[float, float]], np.ndarray]:
+    """Percentile intervals from a cluster bootstrap over users, and the PR-AUC draws."""
     if cfg.bootstrap_samples == 0 or data.n_users == 0:
-        return {}
+        return {}, np.empty(0)
     rng = np.random.default_rng(cfg.bootstrap_seed)
     probs = np.full(data.n_users, 1 / data.n_users)
     draws: dict[str, list[float]] = {"pr_auc": [], "roc_auc": []}
@@ -203,7 +204,7 @@ def _bootstrap(
             continue
         low, high = np.nanpercentile(arr, [alpha, 100 - alpha])
         out[name] = (float(low), float(high))
-    return out
+    return out, np.asarray(draws["pr_auc"], dtype=float)
 
 
 def _summarise(
@@ -226,10 +227,40 @@ def _summarise(
 
 @dataclass
 class EvaluationRun:
-    """Results plus first-seed PR curves (for plots; not stored in JSON)."""
+    """Results, plus first-seed PR curves and PR-AUC bootstrap draws (not in JSON).
+
+    ``pr_auc_draws[split][detector]`` holds one PR-AUC per bootstrap resample.
+    Resample ``i`` is the same set of users for every detector.
+    """
 
     results: dict[str, Any]
     curves: dict[str, dict[str, tuple[np.ndarray, np.ndarray]]]
+    pr_auc_draws: dict[str, dict[str, np.ndarray]]
+
+
+def paired_difference(
+    run: EvaluationRun, split: str, better: str, baseline: str, confidence: float
+) -> dict[str, Any]:
+    """PR-AUC of ``better`` minus ``baseline`` on ``split``, with a paired interval.
+
+    The point estimate is the difference of the seed means. The interval comes
+    from the first seed's bootstrap draws, paired by resample, so it reflects
+    which users happen to be sampled but not seed-to-seed variation (reported
+    separately as each method's std).
+    """
+    methods = run.results["methods"]
+    delta = methods[better][split]["pr_auc"]["mean"] - methods[baseline][split]["pr_auc"]["mean"]
+    out: dict[str, Any] = {"better": better, "baseline": baseline, "delta_pr_auc": delta}
+    a, b = run.pr_auc_draws[split].get(better), run.pr_auc_draws[split].get(baseline)
+    if a is not None and b is not None and len(a) and len(a) == len(b):
+        diff = a - b
+        alpha = (1 - confidence) / 2 * 100
+        low, high = np.nanpercentile(diff, [alpha, 100 - alpha])
+        out["ci"] = [float(low), float(high)]
+        # Resamples with no positive user-day have no PR-AUC; leave them out.
+        valid = diff[~np.isnan(diff)]
+        out["share_of_resamples_better"] = float(np.mean(valid > 0)) if len(valid) else None
+    return out
 
 
 def evaluate_detectors(
@@ -258,6 +289,7 @@ def evaluate_detectors(
         "methods": {},
     }
     curves: dict[str, dict[str, tuple[np.ndarray, np.ndarray]]] = {s: {} for s in EVAL_SPLITS}
+    draws: dict[str, dict[str, np.ndarray]] = {s: {} for s in EVAL_SPLITS}
     for detector in detectors:
         per_split: dict[str, list[dict[str, Any]]] = {s: [] for s in EVAL_SPLITS}
         cis: dict[str, dict[str, tuple[float, float]]] = {}
@@ -268,7 +300,7 @@ def evaluate_detectors(
                 metrics, ranking, masks = _point_metrics(data, scores, cfg.budgets, seed)
                 per_split[name].append(metrics)
                 if i == 0:
-                    cis[name] = _bootstrap(data, ranking, masks, cfg)
+                    cis[name], draws[name][detector.name] = _bootstrap(data, ranking, masks, cfg)
                     if data.y.any():
                         precision, recall, _ = precision_recall_curve(data.y, scores)
                         curves[name][detector.name] = (recall, precision)
@@ -286,4 +318,4 @@ def evaluate_detectors(
                 },
             ),
         )
-    return EvaluationRun(results, curves)
+    return EvaluationRun(results, curves, draws)

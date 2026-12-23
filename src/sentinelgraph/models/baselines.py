@@ -70,7 +70,6 @@ class IsolationForestRanking:
     affect it.
     """
 
-    name = "isolation_forest"
     stochastic = True
 
     def __init__(
@@ -78,7 +77,9 @@ class IsolationForestRanking:
         features: Sequence[str] = DEFAULT_MODEL_FEATURES,
         contamination: float = 0.02,
         n_estimators: int = 200,
+        name: str = "isolation_forest",
     ) -> None:
+        self.name = name
         self.features = list(features)
         self.contamination = contamination
         self.n_estimators = n_estimators
