@@ -95,9 +95,10 @@ class DataConfig(_Section):
 class IngestConfig(_Section):
     """Chunked ingest of raw logs into day-partitioned Parquet."""
 
-    # Bytes of text per block. ~64 MB is about 1M LANL rows: large enough for
-    # fast vectorised work, small enough for an 8 GB laptop.
-    block_size_mb: int = Field(default=64, ge=1, le=1024)
+    # Megabytes of text per block (~65 MB is about 1M LANL rows). Peak memory
+    # grows about 65x the block size on real LANL data: 8 MB measured 677 MB
+    # peak and was also the fastest; 64 MB measured 4.1 GB.
+    block_size_mb: int = Field(default=8, ge=1, le=1024)
     compression: Literal["zstd", "snappy", "gzip", "none"] = "zstd"
     # Inclusive day range to keep (day = timestamp // 86400). None = no limit.
     start_day: int | None = Field(default=None, ge=0)

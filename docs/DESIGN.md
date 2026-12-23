@@ -73,14 +73,21 @@ were rejected. It grows with each phase. See `PROJECT_SPEC.md` for the goals.
 
 ### Streaming ingest with pyarrow
 - **Decision:** read the gzip file with pyarrow's streaming CSV reader in blocks
-  of about 64 MB of text (configurable), validate each block, and append it to
+  of 8 MB of text (configurable), validate each block, and append it to
   Parquet.
 - **Why:** memory is bounded by the block size, not by the ~1 billion row file.
   pyarrow's reader is compiled C++, and it reports rows with too few *or* too
   many fields. (pandas pads short rows with missing values, which would
   hide them; a test covers this.)
-- **Measured** (synthetic benchmark, 2.03 M rows, 4-core container):
-  450 k rows/s, 530 MB peak memory.
+- **Block size: 8 MB, chosen by measurement.** The first default was 64 MB.
+  On the first million real LANL rows (16-core Windows laptop) peak memory was
+  4,146 MB at 64 MB, 2,249 MB at 32 MB and 677 MB at 8 MB, and 8 MB was also
+  the fastest (1.8 s against 5.3 s). Peak memory grows about 65 times the
+  block size on real rows, far more than on the synthetic data, because real
+  rows have many more distinct strings.
+- **Measured, full LANL file** (same laptop, 8 MB blocks): 1,051,430,459 rows
+  in 1,535.8 s (25.6 min, 684,613 rows/s), peak memory 868 MB, 7.3 GB of
+  Parquet.
 - **Rejected:** `pandas.read_csv(chunksize=...)` (slower, hides short rows);
   Spark or Dask (heavy for a single-machine project).
 
@@ -111,41 +118,63 @@ were rejected. It grows with each phase. See `PROJECT_SPEC.md` for the goals.
   faster than classifying every row.
 - **`?` values** stay as their own category, because "unknown protocol" can be
   a signal.
-- **Detection population (proposed, pending the profile):** `users_only`. The
-  labels are human accounts, so this policy loses no positives if the profile
-  confirms that every red-team account is a `user`, while removing the
-  high-volume automated accounts. The profile table will show the cost of each
-  policy before this is fixed.
+- **Detection population: `users_only`** (decided on the profile). All 104
+  red-team accounts are of type `user` and all appear in the auth log, so this
+  policy keeps every positive (104 accounts, 181 account-days) while dropping
+  62% of accounts and 63% of account-days. Machine, anonymous and system
+  accounts are still ingested and can be used as context, for example as the
+  computers a user touches.
 
 ### Reproducibility and auditing
 - Each ingest writes a manifest: rows written, rejects by reason, out-of-order
   rows, rows per day, runtime, peak memory, configuration and git commit.
 - Ingest refuses to overwrite existing output unless `--overwrite` is passed.
 
-### Study window: method (decision pending real data)
-The spec asks for a window that covers the red-team activity, has enough
-history before it for baselines, and fits on a laptop. The numbers needed come
-from `make profile`. The rule we will apply:
+### Study window: days 0-29
 
-1. **End:** the last red-team day, so every observable positive is included.
-2. **Start:** as early as possible. Phase 4 baselines need per-user history,
-   and the test window must come after it.
-3. **Size check:** sum `rows_per_day` from the ingest manifest over the
-   candidate window, and use the measured runtime per million rows. Trim the
-   start only if the window does not fit the laptop budget (8-16 GB RAM, about
-   an hour per full pass).
-4. **If red-team activity starts in the first days** (the profile reports
-   `days_of_history_before_first_redteam_day`), there is little clean history
-   before it. Training will then cover days that contain attacks. That is
-   acceptable for unsupervised detectors (labels are never used to train), but
-   it must be stated in the results.
+**Decision:** the study window is days 0-29: 508,854,100 auth events (48% of
+the log), all 749 red-team events, all 104 red-team users, all 181 positive
+user-days. Days 30-57 (542,576,359 events) are left out of the primary window.
 
-The chosen days and their justification will be recorded here once the
-profile has been run.
+How the rule was applied (numbers from `docs/data/`):
+
+1. **End: day 29,** the last red-team day (last event at day 29.60). Days
+   30-57 contain no labelled activity, so they cannot add positives.
+2. **Start: day 0,** the earliest day. Only day 0 comes before the first
+   red-team event (day 1.75), so no attack-free history exists. The fit window
+   will contain some attack days. That is acceptable for unsupervised
+   detectors, which never see labels, and will be stated with every result.
+3. **Size check:** the full 58-day ingest took 25.6 minutes and stayed under
+   900 MB on the laptop, so a 30-day window fits the budget easily. Size did
+   not force a shorter window.
+4. **Why not include days 30-57 as extra negatives?** The failure rate rises
+   from 0.62% (days 0-29) to 2.21% (days 40-57), so those days behave
+   differently. Mixing them in would measure robustness to that shift rather
+   than detection. They are kept, unused, for an optional false-positive
+   stress test in a later phase.
+
+**Proposed splits for Phase 3** (from `sentinelgraph splits`, see
+`docs/data/splits.md`). Phase 3 fixes the final ones.
+
+| Split | Days | Auth events | Red-team users | Positive user-days | New red-team users |
+| --- | --- | ---: | ---: | ---: | ---: |
+| fit | 0-7 | 133.1 M | 7 | 13 | 7 |
+| validate | 8-14 | 126.5 M | 91 | 120 | 88 |
+| test | 15-29 | 249.3 M | 39 | 48 | 9 |
+
+Why these: a short fit window carries the least attack activity (7 users),
+validation gets the day-8 and day-12 bursts for threshold tuning, and the test
+window still has 39 users and 48 positive user-days. The alternative (fit 0-11,
+validate 12-19, test 20-29) puts 51 red-team users into the fit window and
+leaves only 34 positive user-days to test.
+
+**Caveat for Phase 3:** 30 of the 39 test-window red-team users were already
+active in earlier splits. Evaluation should therefore be per user-day, and it
+should also report results on the 9 users new to the test window.
 
 ## Known limitations carried into Phase 3
 - The Phase 1 demo pipeline (`sentinelgraph run`) still reads raw files and
   aggregates over its whole input. It is kept as a demo until the Phase 3
   evaluation harness replaces it.
-- Real-data runtimes and the study window are pending the first run on the
-  LANL files.
+- The profile has no progress log or peak-memory figure. Its full run took
+  9 minutes, and about 1.9 GB of memory was observed once while it ran.

@@ -12,7 +12,11 @@ streaming scoring and grounded incident reports. The full plan is in
 [`docs/PROJECT_SPEC.md`](docs/PROJECT_SPEC.md), and design decisions are in
 [`docs/DESIGN.md`](docs/DESIGN.md).
 
-> **Results:** none yet. Headline numbers will come from the time-split evaluation
+> **Data:** the full LANL auth log (1,051,430,459 events, 58 days) ingests with
+> 0 rejected rows. The red team has 749 events by 104 users on days 1-29. Details
+> are in the [data card](docs/DATA_CARD.md).
+>
+> **Results:** no detection results yet. Headline numbers will come from the time-split evaluation
 > harness (Phase 3) run on the real LANL data. Every number will be reproducible with
 > one command. The synthetic data in this repo is for tests only and is not a benchmark.
 
@@ -22,7 +26,7 @@ streaming scoring and grounded incident reports. The full plan is in
 | --- | --- | --- |
 | 0 | Audit and plan | ✅ Done |
 | 1 | Engineering foundation: package, config, CLI, tooling, CI | ✅ Done |
-| 2 | Chunked ingest to Parquet, data card | ✅ Code done · real-data run pending |
+| 2 | Chunked ingest to Parquet, data card | ✅ Done |
 | 3 | Evaluation harness: time splits, baselines, confidence intervals | Planned |
 | 4 | Feature engineering and ablations | Planned |
 | 5 | Graph features, link-anomaly model, attack paths | Planned |
@@ -76,6 +80,7 @@ sentinelgraph ingest                            # LANL gz -> data/parquet/
 sentinelgraph ingest --start-day 0 --end-day 10 # only a day range
 sentinelgraph ingest --synthetic --overwrite    # try it without LANL data
 sentinelgraph profile                           # -> results/data/data_profile.md
+sentinelgraph splits --split fit:0-7 --split test:8-29  # positives per time split
 ```
 
 `build-features`, `train`, `evaluate`, `explain`, `stream` and `serve`
@@ -137,18 +142,28 @@ tests/           # pytest suite and synthetic fixtures
 
 ## Runtimes
 
-Measured in a 4-core, 15 GB Linux cloud container. Real LANL runtimes will be
-added from the ingest manifest after the first full run.
+**Real LANL data,** full files, on a 16-core, 24 GB Windows laptop:
+
+| Step | Data | Time | Peak memory |
+| --- | --- | --- | --- |
+| `sentinelgraph ingest` | 1,051,430,459 auth events (7.1 GiB gz) | 25.6 min (684,613 rows/s) | 868 MB |
+| `sentinelgraph profile` | same, 58 days | 9.0 min | not measured (about 1.9 GB seen mid-run) |
+| `sentinelgraph splits` | same | seconds | |
+
+The ingest writes 7.3 GB of Parquet. Figures come from the manifests in
+[`docs/data/`](docs/data/).
+
+**Synthetic data,** in a 4-core, 15 GB Linux cloud container:
 
 | Step | Data | Time | Peak memory |
 | --- | --- | --- | --- |
 | `make setup` + `make test` (fresh clone) | synthetic fixture | 22 s (Phase 1) | |
 | `sentinelgraph run --synthetic --no-save` | 26,819 events | 1.7 s | |
-| `sentinelgraph ingest` | synthetic benchmark, 2.03 M events | 4.5 s (450 k rows/s) | 530 MB |
+| `sentinelgraph ingest` (64 MB blocks) | synthetic benchmark, 2.03 M events | 4.5 s (450 k rows/s) | 530 MB |
 | `sentinelgraph profile` | same benchmark, 225 days | 4.0 s | 200 MB |
 
 The benchmark repeats the synthetic fixture 75 times with shifted timestamps. It
-measures throughput only; real LANL rows and days are larger.
+measures throughput only.
 
 ## Dataset citation
 

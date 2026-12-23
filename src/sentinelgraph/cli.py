@@ -247,6 +247,39 @@ def profile(
     typer.echo(f"Wrote {md_path} and {json_path}")
 
 
+@app.command()
+def splits(
+    config: ConfigOption = None,
+    split: Annotated[
+        list[str] | None,
+        typer.Option(
+            "--split",
+            help="name:first-last (inclusive days), repeatable, in time order. "
+            "Default: fit:0-7 validate:8-14 test:15-29.",
+        ),
+    ] = None,
+    parquet_dir: Annotated[
+        Path | None, typer.Option(help="Ingested Parquet (default: paths.parquet_dir).")
+    ] = None,
+    verbose: VerboseOption = False,
+    json_logs: JsonLogsOption = False,
+) -> None:
+    """Count auth events and red-team positives in candidate time splits."""
+    from sentinelgraph.evaluation import splits as split_summary
+
+    settings = _init(config, verbose, json_logs)
+    try:
+        parsed = split_summary.parse_splits(split or list(split_summary.PROPOSED_SPLITS))
+        rows = split_summary.summarize_splits(parquet_dir or settings.paths.parquet_dir, parsed)
+    except ValueError as exc:
+        typer.echo(f"{exc}", err=True)
+        raise typer.Exit(code=2) from exc
+    except FileNotFoundError as exc:
+        typer.echo(f"{exc}", err=True)
+        raise typer.Exit(code=1) from exc
+    typer.echo(split_summary.render_markdown(rows), nl=False)
+
+
 @app.command("build-features")
 def build_features() -> None:
     """Build per-user, per-day features (Phase 4)."""

@@ -316,7 +316,9 @@ def ingest_auth(
         "git_commit": _git_commit(),
         "started_utc": started.isoformat(timespec="seconds"),
     }
-    (output_dir / AUTH_MANIFEST).write_text(json.dumps(manifest, indent=2), encoding="utf-8")
+    (output_dir / AUTH_MANIFEST).write_text(
+        json.dumps(manifest, indent=2) + "\n", encoding="utf-8", newline="\n"
+    )
     logger.info(
         "auth_ingest_done",
         extra=fields(
@@ -384,7 +386,9 @@ def ingest_redteam(
         "sentinelgraph_version": __version__,
         "git_commit": _git_commit(),
     }
-    (output_dir / REDTEAM_MANIFEST).write_text(json.dumps(manifest, indent=2), encoding="utf-8")
+    (output_dir / REDTEAM_MANIFEST).write_text(
+        json.dumps(manifest, indent=2) + "\n", encoding="utf-8", newline="\n"
+    )
     logger.info(
         "redteam_ingest_done",
         extra=fields(rows_written=len(df), rows_rejected=rejects.total),

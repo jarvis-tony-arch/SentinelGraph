@@ -17,7 +17,7 @@ data:
   include_machine_accounts: false # drop C123$ and ANONYMOUS LOGON accounts
 
 ingest:
-  block_size_mb: 64               # text per block; ~1M LANL rows
+  block_size_mb: 8                # text per block (~120k LANL rows); peak memory ~65x this
   compression: zstd
   start_day: null                 # inclusive day range to keep; null = no limit
   end_day: null

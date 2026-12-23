@@ -1,9 +1,10 @@
 # Data card: LANL Comprehensive, Multi-Source Cyber-Security Events
 
-> **Status:** the structure and processing rules below are final for Phase 2.
-> Every volume, time and class-balance number is **pending**. They will be copied
-> from `results/data/data_profile.md`, produced by `make ingest && make profile`
-> on the real files. No number here is estimated or invented.
+> **Status:** complete for Phase 2. Every number below comes from
+> [`docs/data/data_profile.md`](data/data_profile.md) and the ingest manifests in
+> [`docs/data/`](data/), produced by `make ingest && make profile` on the full
+> LANL files (commit `bfebf6e`, 23 December 2026). Re-run those two commands to
+> reproduce them.
 
 ## Source
 
@@ -72,18 +73,65 @@ Columns added at ingest: `day` and `account_type`.
 Three filtering policies are compared in the profile: `all_accounts`,
 `exclude_machine_anonymous` (keeps `user`, `system` and `other`) and `users_only`.
 
-## Volume and class balance (pending real-data run)
+## Volume and class balance
 
 | Metric | Value |
 | --- | --- |
-| Auth events written / rejected (by reason) | pending |
-| Days present | pending |
-| Events and unique accounts per account type | pending |
-| Share of `?` per column | pending |
-| Red-team events, unique users, first and last time | pending |
-| Red-team events found verbatim in auth | pending |
-| Positive accounts and account-days per policy | pending |
-| Positive rate (account-days) per policy | pending |
+| Raw `auth.txt.gz` | 7,626,505,158 bytes (7.1 GiB) |
+| Auth events written / rejected | 1,051,430,459 / 0 (no malformed rows of any kind) |
+| Out-of-order timestamps | 0 |
+| Days present | 58 (days 0-57), 13.1 M to 25.0 M events per day |
+| Failure rate | 1.22% overall; see the drift note below |
+| Unique computers | 17,666 |
+| Share of `?` | `authentication_type` 55.5%, `logon_type` 14.0%, other columns 0% |
+| Red-team events / rejected | 749 / 0 |
+| Red-team users | 104, all of type `user` |
+| Red-team time span | 150,885 s to 2,557,047 s (day 1.75 to day 29.60) |
+| Red-team computers | 4 source, 301 destination |
+| Red-team events found verbatim in auth | 735 of 749 (98.1%) |
+| Events per red-team user | median 3, max 118 |
+| Active days per red-team user | median 1, max 13 |
+
+### By source account type
+
+| Type | Events | Unique accounts | Account-days |
+| --- | ---: | ---: | ---: |
+| user | 341,692,445 | 30,342 | 596,172 |
+| machine | 633,193,503 | 17,586 | 578,284 |
+| anonymous | 33,534,047 | 12,449 | 119,472 |
+| system | 43,010,464 | 20,176 | 310,572 |
+| other | 0 | 0 | 0 |
+
+`system` and `anonymous` accounts carry a computer as their domain
+(`SYSTEM@C123`), so each computer counts as a separate account. No account fell
+into `other`: every name matched one of the four rules.
+
+### Class balance under each filtering policy
+
+| Policy | Accounts | Positive accounts | Account-days | Positive account-days | Positive rate (account-days) |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| all_accounts | 80,553 | 104 | 1,604,500 | 181 | 0.0113% |
+| exclude_machine_anonymous | 50,518 | 104 | 906,744 | 181 | 0.0200% |
+| users_only | 30,342 | 104 | 596,172 | 181 | 0.0304% |
+
+Every red-team user appears in the auth log, so no policy loses a positive.
+`users_only` removes 62% of accounts and 63% of account-days at no cost in
+positives, which is why it is the detection population (see `DESIGN.md`).
+About 1 account-day in 3,300 is positive: precision at low alert budgets is the
+metric that matters.
+
+### Time structure
+- **Weekly cycle.** Pairs of quiet days (for example days 3-4, 10-11, 17-18)
+  have roughly half the active accounts of busy days. These look like weekends;
+  features and baselines must allow for it.
+- **Red team** is active on 18 of days 1-29, with bursts on day 8 (273 events,
+  45 users) and day 12 (209 events, 39 users). Nothing after day 29.
+- **Only one day (day 0) comes before the first red-team event,** so no clean
+  attack-free history exists for a fit window.
+- **Failure-rate drift.** The failure rate is 0.62% over days 0-29, 0.86% over
+  days 30-39 and 2.21% over days 40-57 (peak 3.47% on day 46). Something in
+  the network changed around day 40. It is outside the study window, but any
+  later use of those days must account for it.
 
 ## Known limitations and biases
 
@@ -94,9 +142,9 @@ Three filtering policies are compared in the profile: `all_accounts`,
 - **Labels mark events, and we evaluate users and user-days.** A user-day counts
   as positive if it has at least one red-team event, even when most of that
   user's activity that day is legitimate.
-- **Some red-team users may never appear in the auth log,** or only outside the
-  study window. The profile counts these, and recall is reported against
-  observable positives.
+- **14 of 749 red-team events have no exact match in the auth log** (same
+  time, user, source and destination). All 104 users do appear, so this
+  affects event-level matching only.
 - **One exercise, one organisation.** The red team's techniques and LANL's
   network and habits limit how far results generalise.
 - **Failed authentications are filtered at source.** According to the LANL

@@ -35,9 +35,19 @@ All notable changes are listed here. The format follows
 - The demo pipeline's machine-account filter now also excludes service
   accounts, using the shared classification.
 
-### Pending
-- Real-data numbers for the data card, the study window and real runtimes,
-  which need a run on the LANL files.
+- Default ingest block size is now 8 MB instead of 64 MB. Measured on real
+  LANL rows, 64 MB blocks peaked at 4.1 GB of memory; 8 MB peaked at 677 MB and
+  was faster.
+- Manifests and profiles are written with `\n` line endings on every OS.
+
+### Added (real-data run)
+- `sentinelgraph splits`: auth events and red-team positives per candidate
+  time split, including red-team users new to each split.
+- `docs/data/`: data profile, ingest manifests (local paths removed) and split
+  tables from the full LANL run.
+- Data card filled in from that run. Study window fixed to days 0-29,
+  detection population to `users_only`, and splits proposed for Phase 3
+  (`docs/DESIGN.md`).
 
 ## [0.2.0] - Phase 1: engineering foundation
 

@@ -338,7 +338,7 @@ def write_profile(parquet_dir: Path, output_dir: Path) -> tuple[Path, Path, dict
     output_dir.mkdir(parents=True, exist_ok=True)
     json_path = output_dir / "data_profile.json"
     md_path = output_dir / "data_profile.md"
-    json_path.write_text(json.dumps(profile, indent=2), encoding="utf-8")
-    md_path.write_text(render_markdown(profile), encoding="utf-8")
+    json_path.write_text(json.dumps(profile, indent=2) + "\n", encoding="utf-8", newline="\n")
+    md_path.write_text(render_markdown(profile), encoding="utf-8", newline="\n")
     logger.info("profile_written", extra=fields(json=json_path, markdown=md_path))
     return json_path, md_path, profile
