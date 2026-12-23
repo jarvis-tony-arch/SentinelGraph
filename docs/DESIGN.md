@@ -261,11 +261,108 @@ What this says:
 rows from 509 M events (peak 2.4 GB), then about 70 s for 5 methods × 5
 seeds × 2 splits with 1,000 bootstrap resamples.
 
-## Known limitations carried into Phase 4
+## Phase 4: feature families and ablation
+
+### 26 features in five families
+`features/daily.py` builds one row per user-day. Each family is one method
+whose docstring gives its security rationale:
+
+| Family | Features | Rationale |
+| --- | --- | --- |
+| volume | events, successes, failures, failure rate, cross-user logons, most failures in one 10-minute bucket | password guessing comes in bursts; stolen credentials log on as other accounts |
+| temporal | share in hours the user rarely used before, night share, volume against the user's usual weekday or weekend volume, burstiness, active buckets, active span | an intruder works when the owner does not, and in bursts |
+| novelty | first-seen destinations, auth types and (source, destination) pairs; destinations at most 2 users used before | lateral movement reaches hosts the account never needed |
+| diversity | distinct destinations, sources, auth and logon types; destination entropy; NTLM share of NTLM + Kerberos | scanning spreads evenly over hosts; pass-the-hash forces NTLM |
+| peer | z-scores of events, destinations and failures against the user's own earlier days; destinations against peers sharing the same most-used host | a change for this user, or unusual for this kind of user |
+
+Decisions:
+- **History only from earlier days**, as in Phase 3. Every piece of state
+  (per-user hours, Welford means, seen pairs, host user counts) is updated
+  after the day's rows are final.
+- **Night and weekend are inferred.** LANL timestamps are seconds from an
+  unknown start, so "night" is the 8 quietest hours over all earlier days,
+  and weekend days are days `d % 7` in {3, 4}, the quiet pairs of days in the
+  data card. Both are configurable (`features` section).
+- **Peers** are users with the same most-used destination so far (ties go to
+  the first host name). Deviation is a robust z-score: (x − median) /
+  (1.4826 · MAD + 1), so groups with no spread do not explode.
+- **Speed:** strings are encoded to integers once per batch, and all counts
+  are numpy key operations. The real 30 days take 6.0 minutes (peak 2.65 GB)
+  against 2.1 minutes for the Phase 3 features.
+- **Correctness:** a test recomputes every feature from its definition with
+  plain pandas, user-day by user-day, and checks all 26 columns match. Other
+  tests check that batch size does not matter and that a day's row never
+  changes when later days are added.
+- **Stale tables:** the manifest records a feature version and the feature
+  settings. A change to either rebuilds the table.
+- **Signed `log1p`** in the model pipeline, so z-scores can be negative. It
+  equals `log1p` for counts: the Phase 3 synthetic results are identical.
+
+### Ablation design (`sentinelgraph ablate`)
+- The Phase 3 Isolation Forest ranking on a growing feature set, in the
+  spec's order: volume, + temporal, + novelty, + diversity, + peer. The
+  order was fixed before any result was seen.
+- **Paired intervals:** each step's PR-AUC change has a 95% interval from
+  the same user resamples for both steps, so it is the uncertainty of the
+  difference itself.
+- **Context:** each family alone, and every feature used directly as a
+  ranking.
+- **Selection on validation only,** by a rule written down in advance: the
+  cumulative step with the best mean validation PR-AUC. Test numbers are
+  reported but are not used to choose.
+
+### Results on real data (`docs/results/phase4/`)
+PR-AUC, mean over 5 seeds (validate days 8-14 / test days 15-29):
+
+| | Validate | Test |
+| --- | ---: | ---: |
+| random | 0.0018 | 0.0003 |
+| Phase 3 Isolation Forest (8 features) | 0.0154 | 0.0030 |
+| Isolation Forest, all 26 features (selected on validation) | 0.0370 | 0.0029 |
+| Isolation Forest, novelty family only | 0.0749 | 0.0057 |
+| distinct destinations (Phase 3 best) | 0.0863 | 0.0315 |
+| distinct source computers (best single feature on validation) | 0.1087 | 0.0326 |
+
+What this says:
+- **More features help the forest on validation but not on test.** All 26
+  features beat the Phase 3 forest on validation by +0.022 (paired 95% CI
+  +0.003 to +0.037). On test the two are equal (0.0029 against 0.0030).
+- **The temporal family hurts, on both windows:** −0.0076 on validation and
+  −0.0009 on test, with intervals that exclude zero. On their own the
+  temporal features score like random. Without a real clock, "night" and
+  "unusual hours" carry no signal here, and they add noise dimensions the
+  forest isolates on.
+- **Every forest still loses to one-line heuristics.** All 26 features
+  against distinct destinations: −0.049 on validation (CI −0.120 to −0.020)
+  and −0.029 on test (CI −0.142 to −0.001). The signal is concentrated in a
+  few count features, and an Isolation Forest dilutes it among many
+  dimensions.
+- **Novelty features fade on test** (first-seen destinations 0.055 → 0.0005,
+  first-seen pairs 0.066 → 0.0018), as Phase 3 found. Features that compare
+  a user with others hold up better: peer deviation (0.027 → 0.020) and
+  destination entropy (0.021 → 0.021).
+- The selection rule picked all 26 features. Novelty alone scored higher on
+  validation (0.075) but was not a cumulative step, so it was not eligible.
+  Changing the rule after seeing that would be tuning on results.
+
+Implication for Phase 5 onward: a better detector has to beat the
+single-feature rankings, not only the Phase 3 forest. Ways to combine
+features without diluting the strong ones (for example, ranking by several
+robust per-feature scores), and dropping the temporal family, are the
+obvious next candidates. Each must be decided on validation.
+
+### Runtime (16-core, 24 GB Windows laptop)
+`sentinelgraph ablate` took 22.4 minutes: 6.0 minutes to rebuild features
+(peak 2.65 GB), then about 16 minutes for 38 detectors (11 Isolation Forest
+configurations × 5 seeds, 26 single-feature rankings, random), each on two
+splits with 1,000 bootstrap resamples.
+
+## Known limitations carried into Phase 5
 - The Phase 1 demo pipeline (`sentinelgraph run`) still aggregates over its
-  whole input. It is kept as a demo only; all evaluation goes through the
-  harness.
-- First-seen history starts on day 0, so day-0 counts are inflated. Day 0
-  lies in the fit window, which absorbs this.
-- The profile has no progress log or peak-memory figure. Its full run took
-  9 minutes, and about 1.9 GB of memory was observed once while it ran.
+  whole input. It is kept as a demo only.
+- First-seen history starts on day 0, so day-0 novelty is inflated. Day 0
+  is in the fit window.
+- Intervals are from the first seed's run and do not include seed variance
+  (reported separately as ± std).
+- `off_hours_share` needs some history per user. Users with only a day or
+  two of history have most hours marked unusual.

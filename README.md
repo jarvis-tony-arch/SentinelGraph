@@ -21,8 +21,15 @@ streaming scoring and grounded incident reports. The full plan is in
 > 0.032 (95% CI 0.002-0.147; random 0.0003) and catches 6 of 39 red-team users at 50
 > alerts a day, but none of the 9 users new to the test window. The Phase 1 Isolation
 > Forest reaches 0.003. Full table: [`docs/results/phase3/comparison.md`](docs/results/phase3/comparison.md);
-> reproduce with `make evaluate`. No improved detector exists yet: these are the
-> numbers to beat.
+> reproduce with `make evaluate`.
+>
+> **Feature ablation (Phase 4):** 26 features in five families. With all of them, the
+> Isolation Forest improves on validation (PR-AUC 0.015 → 0.037, paired 95% CI of the
+> gain +0.003 to +0.037) but not on test (0.0029 vs 0.0030). The temporal family makes
+> it worse on both windows. No forest beats the single-feature rankings yet: distinct
+> source computers reaches 0.109 on validation and 0.033 on test. Details:
+> [`docs/results/phase4/ablation.md`](docs/results/phase4/ablation.md); reproduce with
+> `make ablate`.
 
 ## Status
 
@@ -32,7 +39,7 @@ streaming scoring and grounded incident reports. The full plan is in
 | 1 | Engineering foundation: package, config, CLI, tooling, CI | ✅ Done |
 | 2 | Chunked ingest to Parquet, data card | ✅ Done |
 | 3 | Evaluation harness: time splits, baselines, confidence intervals | ✅ Done |
-| 4 | Feature engineering and ablations | Planned |
+| 4 | Feature engineering and ablations | ✅ Done |
 | 5 | Graph features, link-anomaly model, attack paths | Planned |
 | 6 | Detector suite and ensemble | Planned |
 | 7 | Explainability | Planned |
@@ -88,6 +95,7 @@ sentinelgraph splits --split fit:0-7 --split test:8-29  # positives per time spl
 sentinelgraph build-features                    # user-day features -> data/features/
 sentinelgraph evaluate                          # baselines on held-out days -> results/evaluation/
 sentinelgraph evaluate --synthetic              # the same harness without LANL data
+sentinelgraph ablate                            # feature-family ablation -> results/ablation/
 ```
 
 `train`, `explain`, `stream` and `serve`
@@ -135,7 +143,7 @@ src/sentinelgraph/
 ├── config/      # pydantic settings, YAML loading
 ├── ingest/      # chunked gz -> Parquet ingest, pandera validation, account types
 ├── labels/      # red-team labels, evaluation only
-├── features/    # per user-day features (streamed, no look-ahead)
+├── features/    # 26 user-day features in 5 families (streamed, no look-ahead)
 ├── models/      # baselines behind one fit/score interface, Isolation Forest, rules
 ├── evaluation/  # time-split harness, bootstrap CIs, reports, data profile
 ├── utils/       # structured logging, run metadata
@@ -158,6 +166,8 @@ tests/           # pytest suite and synthetic fixtures
 | `sentinelgraph splits` | same | seconds | |
 | `sentinelgraph evaluate`: features | days 0-29, 509 M events -> 301,462 user-days | 125 s | 2.4 GB |
 | `sentinelgraph evaluate`: harness | 5 methods × 5 seeds × 2 splits, 1,000 bootstrap resamples | 71 s | |
+| `sentinelgraph build-features` (Phase 4, 26 features) | days 0-29 -> 301,462 user-days | 6.0 min | 2.65 GB |
+| `sentinelgraph ablate`: harness | 38 detectors × 2 splits, 1,000 bootstrap resamples | 16 min | |
 
 The ingest writes 7.3 GB of Parquet. Figures come from the manifests in
 [`docs/data/`](docs/data/).

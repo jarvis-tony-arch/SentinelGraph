@@ -261,17 +261,56 @@ def plot_ablation(results: dict[str, Any], path: Path) -> Path:
     return path
 
 
+def _round(value: Any) -> Any:
+    if isinstance(value, float):
+        return round(value, 6)
+    if isinstance(value, list):
+        return [_round(v) for v in value]
+    return value
+
+
+def _portable_path(path: str) -> str:
+    """The path relative to the working directory, so no user folder is stored."""
+    try:
+        return Path(path).resolve().relative_to(Path.cwd().resolve()).as_posix()
+    except ValueError:
+        return Path(path).name
+
+
+def ablation_summary(results: dict[str, Any]) -> dict[str, Any]:
+    """A compact, shareable extract: the ablation, data summary, run info and
+    every method's PR-AUC (without per-seed values)."""
+    run = {**results["run"], "features": _portable_path(results["run"]["features"])}
+    pr_auc = {
+        name: {
+            split: {
+                key: _round(value)
+                for key, value in method[split]["pr_auc"].items()
+                if key != "per_seed"
+            }
+            for split in EVAL_SPLITS
+        }
+        for name, method in results["methods"].items()
+    }
+    return {"data": results["data"], "ablation": results["ablation"], "run": run, "pr_auc": pr_auc}
+
+
 def write_ablation(run: EvaluationRun, output_dir: Path) -> dict[str, Path]:
-    """Write metrics.json, ablation.md and ablation.png."""
+    """Write metrics.json, summary.json, ablation.md and ablation.png."""
     output_dir = Path(output_dir)
     output_dir.mkdir(parents=True, exist_ok=True)
     paths = {
         "json": output_dir / "metrics.json",
+        "summary": output_dir / "summary.json",
         "markdown": output_dir / "ablation.md",
         "png": output_dir / "ablation.png",
     }
     paths["json"].write_text(
         json.dumps(_clean(run.results), indent=2) + "\n", encoding="utf-8", newline="\n"
+    )
+    summary = _clean(ablation_summary(run.results))
+    paths["summary"].write_text(
+        json.dumps(summary, separators=(",", ":")) + "\n", encoding="utf-8", newline="\n"
     )
     paths["markdown"].write_text(
         render_ablation_markdown(run.results), encoding="utf-8", newline="\n"

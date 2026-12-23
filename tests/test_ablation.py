@@ -102,6 +102,11 @@ def test_run_ablation_writes_reports(ingested, tmp_path):
     )
     assert selected["step"] == best
     assert PHASE3_IF in stored["methods"]
+    summary = json.loads(paths["summary"].read_text())
+    assert summary["ablation"] == stored["ablation"]
+    assert summary["data"] == stored["data"]
+    assert "per_seed" not in summary["pr_auc"]["random"]["test"]
+    assert not summary["run"]["features"].startswith("/")
     text = paths["markdown"].read_text()
     assert "## Selected on validation" in text
     assert "## Single features used directly as rankings" in text

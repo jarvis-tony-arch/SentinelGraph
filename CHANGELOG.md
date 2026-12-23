@@ -4,6 +4,39 @@ All notable changes are listed here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow
 [Semantic Versioning](https://semver.org/).
 
+## [0.5.0] - Phase 4: feature engineering and ablation
+
+### Added
+- 26 user-day features in five families, each with its security rationale:
+  volume (including failure bursts), temporal (hours unusual for the user,
+  night share, volume against the usual weekday or weekend, burstiness),
+  novelty (first-seen destinations, auth types and source-destination pairs,
+  rare hosts), diversity (destination entropy, NTLM share) and peer
+  (z-scores against the user's own history, deviation from peers sharing a
+  host). History comes from earlier days only.
+- A test recomputes every feature with plain pandas and checks all 26 match.
+- `sentinelgraph ablate` / `make ablate`: Isolation Forest over cumulative
+  feature families with paired bootstrap intervals on each PR-AUC change,
+  each family alone, and every feature used directly as a ranking. The
+  feature set is chosen on validation by a rule fixed in advance. Writes
+  `metrics.json`, `summary.json`, `ablation.md` and `ablation.png`.
+- `paired_difference` in the harness: PR-AUC differences with intervals from
+  shared user resamples.
+- `features` config: burst window, rare-host threshold, unusual-hour share,
+  night hours, weekend days, z-score floor.
+- Real-data results in `docs/results/phase4/`. All 26 features beat the Phase 3
+  forest on validation (PR-AUC 0.037 vs 0.015) but not on test (0.0029 vs
+  0.0030). The temporal family lowers PR-AUC on both windows. No forest beats
+  the best single features: distinct source computers reaches 0.109 on
+  validation and 0.033 on test.
+- CI runs the ablation end to end on synthetic data.
+
+### Changed
+- The feature table records a feature version and its settings, and is
+  rebuilt when either changes.
+- The model pipeline uses a signed `log1p`, the same as before for counts.
+- The feature build takes 6.0 minutes on the real 30 days (was 2.1).
+
 ## [0.4.0] - Phase 3: evaluation harness
 
 ### Added
