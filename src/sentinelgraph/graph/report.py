@@ -38,6 +38,33 @@ def _days(first: int, last: int) -> str:
     return f"day {first}" if first == last else f"days {first}-{last}"
 
 
+def redteam_visibility(
+    redteam: pd.DataFrame,
+    edge_scores: pd.DataFrame,
+    days: list[int] | tuple[int, int],
+    threshold: float,
+) -> dict[str, int]:
+    """How many red-team hops in the window the link model can see at all.
+
+    The model scores only new user->destination edges, so a red-team hop over
+    an edge the user already had is invisible to it, however suspicious.
+    """
+    hops = redteam[redteam["day"].between(*days)]
+    hops = hops[hops["source_computer"] != hops["destination_computer"]]
+    hops = hops.drop_duplicates(["day", "user", "source_computer", "destination_computer"])
+    scored = hops.merge(
+        edge_scores[["day", "user", "dst", "surprise"]],
+        left_on=["day", "user", "destination_computer"],
+        right_on=["day", "user", "dst"],
+        how="inner",
+    )
+    return {
+        "redteam_hops": len(hops),
+        "redteam_hops_on_new_edges": len(scored),
+        "redteam_hops_above_threshold": int((scored["surprise"] >= threshold).sum()),
+    }
+
+
 def run_attack_paths(
     settings: Settings,
     parquet_dir: Path,
@@ -134,6 +161,7 @@ def run_attack_paths(
         "paths_on_attack_days": len(with_attack),
         "mean_precision": mean([r["precision"] for r in with_path]),
         "mean_recall": mean([r["recall"] for r in with_attack]),
+        **redteam_visibility(redteam, edge_scores, days, threshold),
         "runtime_seconds": round(time.perf_counter() - started, 1),
         "users": rows,
     }
@@ -166,6 +194,12 @@ def render_attack_paths(summary: dict[str, Any]) -> str:
         f"paths, {pct(summary['mean_precision'])} of hops match red-team events on average "
         f"(precision). The {summary['paths_on_attack_days']} paths on days with red-team "
         f"activity cover {pct(summary['mean_recall'])} of that activity on average (recall).",
+        "",
+        f"The link model scores only new user-to-host edges. Of the "
+        f"{summary['redteam_hops']} distinct red-team hops in the split, "
+        f"{summary['redteam_hops_on_new_edges']} are on such an edge and "
+        f"{summary['redteam_hops_above_threshold']} reach the threshold. Only those can appear "
+        "on a path: the others reuse an edge the user already had or score below it.",
         "",
         "| User | Red team | Flagged days | Max score | Hops | Confirmed | Precision | Recall "
         "| Image |",
