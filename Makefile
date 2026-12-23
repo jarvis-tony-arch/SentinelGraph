@@ -13,7 +13,9 @@ CLI := $(BIN)/sentinelgraph
 
 .DEFAULT_GOAL := help
 .PHONY: help setup lock lint format typecheck test check run-synthetic synthetic \
-        ingest ingest-synthetic profile features train evaluate evaluate-synthetic ablate ablate-synthetic serve dashboard clean
+        ingest ingest-synthetic profile features train evaluate evaluate-synthetic \
+        ablate ablate-synthetic graph graph-evaluate graph-synthetic attack-paths \
+        serve dashboard clean
 
 help:  ## List targets
 	@grep -E '^[a-zA-Z_-]+:.*?## ' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*?## "}; {printf "  %-15s %s\n", $$1, $$2}'
@@ -76,6 +78,19 @@ ablate:  ## Feature-family ablation on held-out days -> results/ablation/
 
 ablate-synthetic:  ## The same ablation on the synthetic fixture
 	$(CLI) ablate --synthetic
+
+graph:  ## Build authentication graphs and graph features -> data/graph/
+	$(CLI) build-graph
+
+graph-evaluate:  ## Graph vs tabular detection and ensembles -> results/graph/
+	$(CLI) graph-evaluate
+
+attack-paths:  ## Attack paths for users flagged by the graph detector -> results/graph/
+	$(CLI) attack-paths
+
+graph-synthetic:  ## Graph comparison and attack paths on the synthetic fixture
+	$(CLI) graph-evaluate --synthetic
+	$(CLI) attack-paths --synthetic
 
 serve:  ## Phase 11
 	$(CLI) serve

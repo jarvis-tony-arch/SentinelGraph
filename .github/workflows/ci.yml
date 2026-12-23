@@ -33,6 +33,10 @@ jobs:
         run: .venv/bin/sentinelgraph evaluate --synthetic
       - name: Feature ablation end to end on synthetic data
         run: .venv/bin/sentinelgraph ablate --synthetic
+      - name: Graph comparison and attack paths end to end on synthetic data
+        run: |
+          .venv/bin/sentinelgraph graph-evaluate --synthetic
+          .venv/bin/sentinelgraph attack-paths --synthetic
       - name: Upload coverage to Codecov
         if: matrix.python-version == '3.12'
         uses: codecov/codecov-action@v5

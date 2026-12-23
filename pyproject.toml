@@ -10,6 +10,7 @@ requires-python = ">=3.12"
 dependencies = [
     "joblib==1.6.0",
     "matplotlib==3.11.2",
+    "networkx==3.7",
     "numpy==2.5.3",
     "pandas==3.0.5",
     "pandera==0.37.1",
@@ -19,6 +20,7 @@ dependencies = [
     "pydantic-settings==2.16.4",
     "pyyaml==6.0.3",
     "scikit-learn==1.10.0",
+    "scipy==1.18.1",
     "typer==0.29.3",
 ]
 
@@ -75,5 +77,5 @@ strict = true
 plugins = ["pydantic.mypy"]
 
 [[tool.mypy.overrides]]
-module = ["sklearn.*", "joblib.*", "pyarrow.*"]
+module = ["sklearn.*", "joblib.*", "pyarrow.*", "scipy.*", "networkx.*"]
 ignore_missing_imports = true

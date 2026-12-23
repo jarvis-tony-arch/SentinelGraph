@@ -132,7 +132,7 @@ _HOST_BITS = 16  # host codes must fit in 16 bits for (user, src, dst) keys
 _HOST_MASK = (1 << _HOST_BITS) - 1
 
 
-class _Encoder:
+class Encoder:
     """Map strings to stable integer codes, growing as new values appear."""
 
     def __init__(self, limit: int, what: str) -> None:
@@ -268,10 +268,10 @@ class _Builder:
 
     def __init__(self, cfg: FeaturesConfig) -> None:
         self.cfg = cfg
-        self.users = _Encoder(2**31, "users")
-        self.hosts = _Encoder(2**_HOST_BITS, "computers")
-        self.auths = _Encoder(255, "authentication types")
-        self.logons = _Encoder(255, "logon types")
+        self.users = Encoder(2**31, "users")
+        self.hosts = Encoder(2**_HOST_BITS, "computers")
+        self.auths = Encoder(255, "authentication types")
+        self.logons = Encoder(255, "logon types")
         self.history = _History()
 
     def add_batch(self, day: int, batch: pd.DataFrame, acc: _Day) -> None:

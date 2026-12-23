@@ -446,6 +446,151 @@ def ablate(
     )
 
 
+GraphDirOption = Annotated[
+    Path | None, typer.Option(help="Graph tables (default: paths.graph_dir).")
+]
+RebuildGraphOption = Annotated[
+    bool, typer.Option("--rebuild", help="Rebuild features and graph tables even if up to date.")
+]
+
+
+def _graph_sources(
+    settings: Settings,
+    synthetic: bool,
+    tmp: str,
+    parquet_dir: Path | None,
+    features_dir: Path | None,
+    graph_dir: Path | None,
+) -> tuple[Path, Path, Path]:
+    """Input folders, or the synthetic fixture ingested into ``tmp``."""
+    if synthetic:
+        from sentinelgraph.ingest.chunked import ingest_auth, ingest_redteam
+
+        settings.evaluation.splits = dict(SYNTHETIC_SPLITS)
+        source = Path(tmp) / "parquet"
+        ingest_auth(SYNTHETIC_AUTH_FILE, source, settings.ingest, settings.accounts)
+        ingest_redteam(SYNTHETIC_REDTEAM_FILE, source, settings.accounts)
+        return source, Path(tmp) / "features", Path(tmp) / "graph"
+    return (
+        parquet_dir or settings.paths.parquet_dir,
+        features_dir or settings.paths.features_dir,
+        graph_dir or settings.paths.graph_dir,
+    )
+
+
+@app.command("build-graph")
+def build_graph(
+    config: ConfigOption = None,
+    parquet_dir: ParquetDirOption = None,
+    graph_dir: GraphDirOption = None,
+    verbose: VerboseOption = False,
+    json_logs: JsonLogsOption = False,
+) -> None:
+    """Build the authentication graphs: daily edges, graph features, edge scores.
+
+    Covers the evaluation days (fit to test). Each day is scored against the
+    graphs of earlier days only. Writes to paths.graph_dir.
+    """
+    from sentinelgraph.graph.build import write_graph_tables
+
+    settings = _init(config, verbose, json_logs)
+    splits = settings.evaluation.splits
+    try:
+        path, manifest = write_graph_tables(
+            parquet_dir or settings.paths.parquet_dir,
+            graph_dir or settings.paths.graph_dir,
+            splits["fit"][0],
+            splits["test"][1],
+            settings.evaluation.population,
+            settings.graph,
+        )
+    except (FileNotFoundError, ValueError) as exc:
+        typer.echo(f"{exc}", err=True)
+        raise typer.Exit(code=1) from exc
+    typer.echo(
+        f"Wrote {path.parent}: {manifest['edges']:,} edges, {manifest['user_days']:,} user-days, "
+        f"{manifest['scored_new_edges']:,} scored new edges in {manifest['runtime_seconds']} s"
+    )
+
+
+@app.command("graph-evaluate")
+def graph_evaluate(
+    config: ConfigOption = None,
+    synthetic: SyntheticEvalOption = False,
+    parquet_dir: ParquetDirOption = None,
+    features_dir: FeaturesDirOption = None,
+    graph_dir: GraphDirOption = None,
+    output_dir: Annotated[
+        Path | None, typer.Option(help="Results folder (default: <results_dir>/graph).")
+    ] = None,
+    rebuild: RebuildGraphOption = False,
+    verbose: VerboseOption = False,
+    json_logs: JsonLogsOption = False,
+) -> None:
+    """Graph-based against tabular detection and their ensembles, same harness.
+
+    Builds features and graph tables first if they are missing or stale.
+    Writes metrics.json, summary.json, comparison.md and pr_curves.png.
+    """
+    import tempfile
+
+    from sentinelgraph.evaluation.graph_compare import run_graph_evaluation
+
+    settings = _init(config, verbose, json_logs)
+    with tempfile.TemporaryDirectory() as tmp:
+        source, feats, graph = _graph_sources(
+            settings, synthetic, tmp, parquet_dir, features_dir, graph_dir
+        )
+        name = "graph_synthetic" if synthetic else "graph"
+        target = output_dir or settings.paths.results_dir / name
+        try:
+            paths, _ = run_graph_evaluation(settings, source, feats, graph, target, rebuild)
+        except (FileNotFoundError, ValueError) as exc:
+            typer.echo(f"{exc}", err=True)
+            raise typer.Exit(code=1) from exc
+        typer.echo(paths["markdown"].read_text(encoding="utf-8"))
+        typer.echo("Wrote " + ", ".join(str(p) for p in paths.values()))
+
+
+@app.command("attack-paths")
+def attack_paths(
+    config: ConfigOption = None,
+    synthetic: SyntheticEvalOption = False,
+    parquet_dir: ParquetDirOption = None,
+    graph_dir: GraphDirOption = None,
+    output_dir: Annotated[
+        Path | None, typer.Option(help="Results folder (default: <results_dir>/graph).")
+    ] = None,
+    split: Annotated[str, typer.Option(help="Split to report: validate or test.")] = "test",
+    top: Annotated[int, typer.Option(min=1, help="Most suspicious flagged users to draw.")] = 10,
+    rebuild: RebuildGraphOption = False,
+    verbose: VerboseOption = False,
+    json_logs: JsonLogsOption = False,
+) -> None:
+    """Reconstruct and draw attack paths for users flagged by the graph detector.
+
+    Draws the top flagged users and every flagged red-team user, and checks
+    each path against the red-team events. Writes attack_paths.md,
+    attack_paths.json and one PNG per user.
+    """
+    import tempfile
+
+    from sentinelgraph.graph.report import run_attack_paths
+
+    settings = _init(config, verbose, json_logs)
+    with tempfile.TemporaryDirectory() as tmp:
+        source, _, graph = _graph_sources(settings, synthetic, tmp, parquet_dir, None, graph_dir)
+        name = "graph_synthetic" if synthetic else "graph"
+        target = output_dir or settings.paths.results_dir / name
+        try:
+            paths, _ = run_attack_paths(settings, source, graph, target, split, top, rebuild)
+        except (FileNotFoundError, ValueError) as exc:
+            typer.echo(f"{exc}", err=True)
+            raise typer.Exit(code=1) from exc
+        typer.echo(paths["markdown"].read_text(encoding="utf-8"))
+        typer.echo("Wrote " + ", ".join(str(p) for p in paths.values()))
+
+
 @app.command()
 def explain() -> None:
     """Explain individual alerts (Phase 7)."""

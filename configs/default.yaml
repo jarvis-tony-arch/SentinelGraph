@@ -12,6 +12,7 @@ paths:
   parquet_dir: data/parquet       # output of `sentinelgraph ingest`
   results_dir: results            # reports and metrics
   features_dir: data/features     # output of `sentinelgraph build-features`
+  graph_dir: data/graph           # output of `sentinelgraph build-graph`
 
 data:
   nrows: null                     # null = read the whole file
@@ -78,3 +79,12 @@ evaluation:                       # Phase 3 harness; days are inclusive [first, 
 logging:
   level: INFO
   format: text                    # text | json
+
+graph:                            # Phase 5: graphs and the link-anomaly model
+  community_refresh_days: 7       # Louvain recomputed from earlier days every N days
+  louvain_resolution: 1.0
+  pagerank_damping: 0.85
+  hub_share: 0.01                 # top 1% of hosts by degree are hubs, not stepping stones
+  community_alpha: 1.0            # smoothing of the community term
+  path_edge_quantile: 0.9         # edge surprise threshold for attack paths (earlier days)
+  path_max_edges: 25              # hops drawn per attack path

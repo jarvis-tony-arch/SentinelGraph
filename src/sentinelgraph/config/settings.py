@@ -81,6 +81,7 @@ class PathsConfig(_Section):
     parquet_dir: Path = Path("data/parquet")
     results_dir: Path = Path("results")
     features_dir: Path = Path("data/features")
+    graph_dir: Path = Path("data/graph")
 
     @field_validator("*", mode="after")
     @classmethod
@@ -161,6 +162,24 @@ class FeaturesConfig(_Section):
         return value
 
 
+class GraphConfig(_Section):
+    """Graph construction and the link-anomaly model (Phase 5)."""
+
+    # Louvain communities are recomputed from earlier days every N days.
+    community_refresh_days: int = Field(default=7, ge=1)
+    louvain_resolution: float = Field(default=1.0, gt=0)
+    pagerank_damping: float = Field(default=0.85, gt=0, lt=1)
+    # Hosts in the top share by degree are hubs (e.g. domain controllers). They
+    # do not count as stepping stones for 2-hop reach, or everything is 2 hops away.
+    hub_share: float = Field(default=0.01, ge=0, lt=1)
+    # Smoothing for the community term of the link-anomaly score.
+    community_alpha: float = Field(default=1.0, gt=0)
+    # Attack paths: a new edge is anomalous if its surprise is at least this
+    # quantile of all new-edge surprises before the reported split (no labels).
+    path_edge_quantile: float = Field(default=0.9, gt=0, lt=1)
+    path_max_edges: int = Field(default=25, ge=1)
+
+
 class ModelConfig(_Section):
     contamination: float = Field(default=0.02, gt=0, le=0.5)
     n_estimators: int = Field(default=200, ge=1)
@@ -237,6 +256,7 @@ class Settings(BaseSettings):
     features: FeaturesConfig = Field(default_factory=FeaturesConfig)
     model: ModelConfig = Field(default_factory=ModelConfig)
     evaluation: EvaluationConfig = Field(default_factory=EvaluationConfig)
+    graph: GraphConfig = Field(default_factory=GraphConfig)
     logging: LoggingConfig = Field(default_factory=LoggingConfig)
 
     @classmethod
