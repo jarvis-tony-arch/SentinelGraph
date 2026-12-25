@@ -180,6 +180,27 @@ class GraphConfig(_Section):
     path_max_edges: int = Field(default=25, ge=1)
 
 
+class LinkModelConfig(_Section):
+    """Learned link-prediction model: node2vec embeddings + logistic scorer (Phase 5).
+
+    Fitted on the fit window only, self-supervised on its edges, never on labels.
+    """
+
+    embedding_dim: int = Field(default=32, ge=2)
+    walks_per_node: int = Field(default=10, ge=1)
+    walk_length: int = Field(default=30, ge=2)
+    window: int = Field(default=5, ge=1)
+    # node2vec return (p) and in-out (q) parameters; q < 1 favours walking
+    # outward, so embeddings reflect which part of the network a node is in.
+    p: float = Field(default=1.0, gt=0)
+    q: float = Field(default=0.5, gt=0)
+    epochs: int = Field(default=5, ge=1)
+    # With a one-day fit window, this share of its user-host pairs is held out
+    # of the embedding graph to train the scorer.
+    holdout_share: float = Field(default=0.2, gt=0, lt=1)
+    seed: int = 0
+
+
 class ModelConfig(_Section):
     contamination: float = Field(default=0.02, gt=0, le=0.5)
     n_estimators: int = Field(default=200, ge=1)
@@ -257,6 +278,7 @@ class Settings(BaseSettings):
     model: ModelConfig = Field(default_factory=ModelConfig)
     evaluation: EvaluationConfig = Field(default_factory=EvaluationConfig)
     graph: GraphConfig = Field(default_factory=GraphConfig)
+    link_model: LinkModelConfig = Field(default_factory=LinkModelConfig)
     logging: LoggingConfig = Field(default_factory=LoggingConfig)
 
     @classmethod

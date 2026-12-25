@@ -486,30 +486,36 @@ def build_graph(
     verbose: VerboseOption = False,
     json_logs: JsonLogsOption = False,
 ) -> None:
-    """Build the authentication graphs: daily edges, graph features, edge scores.
+    """Build the authentication graphs, graph features and the learned link model.
 
     Covers the evaluation days (fit to test). Each day is scored against the
-    graphs of earlier days only. Writes to paths.graph_dir.
+    graphs of earlier days only; the node2vec link model is fitted on the fit
+    window. Writes to paths.graph_dir.
     """
     from sentinelgraph.graph.build import write_graph_tables
+    from sentinelgraph.graph.learned import write_learned_tables
 
     settings = _init(config, verbose, json_logs)
     splits = settings.evaluation.splits
+    target = graph_dir or settings.paths.graph_dir
     try:
         path, manifest = write_graph_tables(
             parquet_dir or settings.paths.parquet_dir,
-            graph_dir or settings.paths.graph_dir,
+            target,
             splits["fit"][0],
             splits["test"][1],
             settings.evaluation.population,
             settings.graph,
         )
+        _, learned = write_learned_tables(target, splits["fit"], settings.link_model)
     except (FileNotFoundError, ValueError) as exc:
         typer.echo(f"{exc}", err=True)
         raise typer.Exit(code=1) from exc
     typer.echo(
         f"Wrote {path.parent}: {manifest['edges']:,} edges, {manifest['user_days']:,} user-days, "
-        f"{manifest['scored_new_edges']:,} scored new edges in {manifest['runtime_seconds']} s"
+        f"{manifest['scored_new_edges']:,} scored new edges in {manifest['runtime_seconds']} s; "
+        f"learned link model on days {splits['fit'][0]}-{splits['fit'][1]}, "
+        f"{learned['scored_edges']:,} edges scored in {learned['runtime_seconds']} s"
     )
 
 
@@ -563,15 +569,20 @@ def attack_paths(
     ] = None,
     split: Annotated[str, typer.Option(help="Split to report: validate or test.")] = "test",
     top: Annotated[int, typer.Option(min=1, help="Most suspicious flagged users to draw.")] = 10,
+    model: Annotated[
+        str,
+        typer.Option(help="link: explainable score, new edges only; learned: node2vec model."),
+    ] = "link",
     rebuild: RebuildGraphOption = False,
     verbose: VerboseOption = False,
     json_logs: JsonLogsOption = False,
 ) -> None:
-    """Reconstruct and draw attack paths for users flagged by the graph detector.
+    """Reconstruct and draw attack paths for users flagged by a graph link model.
 
     Draws the top flagged users and every flagged red-team user, and checks
     each path against the red-team events. Writes attack_paths.md,
-    attack_paths.json and one PNG per user.
+    attack_paths.json and one PNG per user (with a _learned suffix for
+    --model learned).
     """
     import tempfile
 
@@ -583,7 +594,7 @@ def attack_paths(
         name = "graph_synthetic" if synthetic else "graph"
         target = output_dir or settings.paths.results_dir / name
         try:
-            paths, _ = run_attack_paths(settings, source, graph, target, split, top, rebuild)
+            paths, _ = run_attack_paths(settings, source, graph, target, split, top, rebuild, model)
         except (FileNotFoundError, ValueError) as exc:
             typer.echo(f"{exc}", err=True)
             raise typer.Exit(code=1) from exc

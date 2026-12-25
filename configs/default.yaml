@@ -88,3 +88,14 @@ graph:                            # Phase 5: graphs and the link-anomaly model
   community_alpha: 1.0            # smoothing of the community term
   path_edge_quantile: 0.9         # edge surprise threshold for attack paths (earlier days)
   path_max_edges: 25              # hops drawn per attack path
+
+link_model:                       # Phase 5: learned link prediction (node2vec + logistic)
+  embedding_dim: 32
+  walks_per_node: 10
+  walk_length: 30
+  window: 5                       # skip-gram context window
+  p: 1.0                          # node2vec return parameter
+  q: 0.5                          # node2vec in-out parameter (< 1: walk outward)
+  epochs: 5
+  holdout_share: 0.2              # only for a one-day fit window
+  seed: 0

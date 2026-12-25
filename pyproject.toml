@@ -11,6 +11,7 @@ dependencies = [
     "joblib==1.6.0",
     "matplotlib==3.11.2",
     "networkx==3.7",
+    "gensim==4.4.0",
     "numpy==2.5.3",
     "pandas==3.0.5",
     "pandera==0.37.1",
@@ -77,5 +78,5 @@ strict = true
 plugins = ["pydantic.mypy"]
 
 [[tool.mypy.overrides]]
-module = ["sklearn.*", "joblib.*", "pyarrow.*", "scipy.*", "networkx.*"]
+module = ["sklearn.*", "joblib.*", "pyarrow.*", "scipy.*", "networkx.*", "gensim.*"]
 ignore_missing_imports = true

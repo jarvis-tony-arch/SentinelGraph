@@ -100,6 +100,11 @@ def path_accuracy(
     }
 
 
+def _term(value: float) -> str:
+    # The explainable terms exist only for new edges; reused ones show a dash.
+    return "-" if pd.isna(value) else f"{value:.1f}"
+
+
 def _clock(ts: int) -> str:
     day, rest = divmod(int(ts), SECONDS_PER_DAY)
     return f"d{day} {rest // 3600:02d}:{rest % 3600 // 60:02d}"
@@ -219,7 +224,7 @@ def render_path(
             _clock(r["time"]),
             f"{r['src']} → {r['dst']}",
             f"{r['surprise']:.1f}",
-            f"{r['rarity']:.1f} / {r['community']:.1f} / {r['novelty']:.1f}",
+            " / ".join(_term(r[k]) for k in ("rarity", "community", "novelty")),
         ]
         for i, r in enumerate(records[:12], start=1)
     ]

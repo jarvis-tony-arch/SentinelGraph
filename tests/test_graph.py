@@ -213,8 +213,8 @@ def test_run_attack_paths(ingested, tmp_path):
     paths, summary = run_attack_paths(settings, ingested, tmp_path / "graph", tmp_path / "out")
     assert summary["flagged_redteam_users"] == 1
     assert summary["mean_precision"] == 1.0
-    assert 0 < summary["redteam_hops_above_threshold"] <= summary["redteam_hops_on_new_edges"]
-    assert summary["redteam_hops_on_new_edges"] <= summary["redteam_hops"]
+    assert 0 < summary["redteam_hops_above_threshold"] <= summary["redteam_hops_scored"]
+    assert summary["redteam_hops_scored"] <= summary["redteam_hops"]
     assert (tmp_path / "out" / "attack_paths" / "U180_DOM1.png").is_file()
     assert "U180@DOM1" in paths["markdown"].read_text()
     with pytest.raises(ValueError, match="split"):

@@ -28,6 +28,8 @@ filelock==4.6.1
     #   virtualenv
 fonttools==4.69.1
     # via matplotlib
+gensim==4.4.0
+    # via sentinelgraph (pyproject.toml)
 identify==2.6.20
     # via pre-commit
 iniconfig==2.3.1
@@ -63,6 +65,7 @@ numpy==2.5.3
     # via
     #   sentinelgraph (pyproject.toml)
     #   contourpy
+    #   gensim
     #   matplotlib
     #   pandas
     #   pandas-stubs
@@ -139,9 +142,12 @@ scikit-learn==1.10.0
 scipy==1.18.1
     # via
     #   sentinelgraph (pyproject.toml)
+    #   gensim
     #   scikit-learn
 shellingham==1.5.4
     # via typer
+smart-open==10.0.6
+    # via gensim
 threadpoolctl==3.8.0
     # via scikit-learn
 typeguard==4.7.0
@@ -174,3 +180,5 @@ tzdata==2026.6
     #   python-dateutil
 virtualenv==21.18.1
     # via pre-commit
+wrapt==2.5.2
+    # via smart-open

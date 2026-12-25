@@ -13,6 +13,12 @@ on the same splits, seeds, budgets and bootstrap resamples:
 * ``ensemble_link_tabular_if`` and ``ensemble_link_best_feature``: rank averages
   of the link-anomaly score with each tabular detector.
 * ``if_tabular_plus_graph``: Isolation Forest on all 34 features.
+* ``graph_learned_link``: the learned link model (node2vec + logistic scorer,
+  fitted on the fit window) on the day's most surprising machine-to-machine
+  edge, new or not (``learned_link_max``).
+* ``ensemble_learned_link`` and ``ensemble_learned_best_feature``: rank
+  averages of the learned score with the explainable link score and with the
+  best tabular feature.
 
 For context, every graph feature is also used directly as a ranking.
 
@@ -42,6 +48,7 @@ from sentinelgraph.evaluation.run import ensure_features
 from sentinelgraph.features.daily import FEATURE_COLUMNS, load_user_day_features
 from sentinelgraph.graph.build import ensure_graph
 from sentinelgraph.graph.builder import GRAPH_FEATURES
+from sentinelgraph.graph.learned import LEARNED_FEATURES, ensure_learned
 from sentinelgraph.labels.redteam import load_redteam_parquet, user_day_labels
 from sentinelgraph.models.baselines import (
     ColumnRanking,
@@ -57,6 +64,7 @@ logger = get_logger(__name__)
 
 BEST_TABULAR_FEATURE = "unique_source_computers"  # best on Phase 4 validation
 LINK_SCORE = "link_surprise_max"
+LEARNED_SCORE = "learned_link_max"
 MAIN_METHODS = [
     "random",
     "tabular_if",
@@ -66,6 +74,9 @@ MAIN_METHODS = [
     "ensemble_link_tabular_if",
     "ensemble_link_best_feature",
     "if_tabular_plus_graph",
+    "graph_learned_link",
+    "ensemble_learned_link",
+    "ensemble_learned_best_feature",
 ]
 PLOT_METHODS = [
     "tabular_if",
@@ -73,6 +84,7 @@ PLOT_METHODS = [
     "graph_link_anomaly",
     "graph_if",
     "ensemble_link_best_feature",
+    "graph_learned_link",
 ]
 COMPARISONS = [
     ("graph_link_anomaly", "tabular_if"),
@@ -83,6 +95,11 @@ COMPARISONS = [
     ("ensemble_link_best_feature", "tabular_best_feature"),
     ("ensemble_link_best_feature", "graph_link_anomaly"),
     ("if_tabular_plus_graph", "tabular_if"),
+    ("graph_learned_link", "graph_link_anomaly"),
+    ("graph_learned_link", "tabular_if"),
+    ("graph_learned_link", "tabular_best_feature"),
+    ("ensemble_learned_link", "graph_link_anomaly"),
+    ("ensemble_learned_best_feature", "tabular_best_feature"),
 ]
 GRAPH_PREFIX = "graph_feature:"
 
@@ -102,6 +119,9 @@ def graph_detectors(contamination: float = 0.02, n_estimators: int = 200) -> lis
     def best() -> ColumnRanking:
         return ColumnRanking("tabular_best_feature", BEST_TABULAR_FEATURE)
 
+    def learned() -> ColumnRanking:
+        return ColumnRanking("graph_learned_link", LEARNED_SCORE)
+
     detectors: list[Detector] = [
         RandomRanking(),
         tab_if(),
@@ -111,8 +131,13 @@ def graph_detectors(contamination: float = 0.02, n_estimators: int = 200) -> lis
         RankAverage("ensemble_link_tabular_if", [link(), tab_if()]),
         RankAverage("ensemble_link_best_feature", [link(), best()]),
         forest([*FEATURE_COLUMNS, *GRAPH_FEATURES], "if_tabular_plus_graph"),
+        learned(),
+        RankAverage("ensemble_learned_link", [link(), learned()]),
+        RankAverage("ensemble_learned_best_feature", [learned(), best()]),
     ]
-    detectors += [ColumnRanking(f"{GRAPH_PREFIX}{c}", c) for c in GRAPH_FEATURES]
+    detectors += [
+        ColumnRanking(f"{GRAPH_PREFIX}{c}", c) for c in [*GRAPH_FEATURES, *LEARNED_FEATURES]
+    ]
     return detectors
 
 
@@ -160,7 +185,7 @@ def render_graph_markdown(results: dict[str, Any]) -> str:
         "| Feature | Validate PR-AUC | Test PR-AUC |",
         "| --- | --- | --- |",
     ]
-    for name in GRAPH_FEATURES:
+    for name in [*GRAPH_FEATURES, *LEARNED_FEATURES]:
         m = results["methods"][f"{GRAPH_PREFIX}{name}"]
         val, test = m["validate"]["pr_auc"]["mean"], m["test"]["pr_auc"]["mean"]
         lines.append(f"| {name} | {val:.4f} | {test:.4f} |")
@@ -221,17 +246,20 @@ def load_joined_features(
     graph_dir: Path,
     rebuild: bool = False,
 ) -> tuple[pd.DataFrame, Path]:
-    """Phase 4 and graph features for the same user-days, built if needed."""
+    """Phase 4, graph and learned-link features for the same user-days, built if needed."""
     splits = settings.evaluation.splits
     first, last = splits["fit"][0], splits["test"][1]
     tab_path = ensure_features(settings, parquet_dir, features_dir, rebuild)
     graph_path = ensure_graph(
         parquet_dir, graph_dir, first, last, settings.evaluation.population, settings.graph, rebuild
     )
+    learned_path = ensure_learned(graph_dir, splits["fit"], settings.link_model, rebuild)
     tab = load_user_day_features(tab_path)
-    graph = pd.read_parquet(graph_path)
+    graph = pd.read_parquet(graph_path).merge(
+        pd.read_parquet(learned_path), on=["day", "user"], how="left", validate="one_to_one"
+    )
     joined = tab.merge(graph, on=["day", "user"], how="left", validate="one_to_one")
-    missing = joined[GRAPH_FEATURES].isna().any(axis=1).sum()
+    missing = joined[[*GRAPH_FEATURES, *LEARNED_FEATURES]].isna().any(axis=1).sum()
     if missing:
         raise ValueError(f"{missing} user-days have no graph features; rebuild with --rebuild")
     return joined, graph_path

@@ -1,7 +1,9 @@
 """Attack-path report: paths for the users the graph detector flags.
 
-Users are flagged by the link-anomaly score with the same per-day budget as
-the harness (the largest configured budget). The report draws the path of the
+Users are flagged by a link score with the same per-day budget as the harness
+(the largest configured budget): the explainable link-anomaly score
+(``model="link"``, new edges only) or the learned node2vec link score
+(``model="learned"``, every machine-to-machine edge). The report draws the path of the
 ``top_n`` most suspicious flagged users, plus every flagged red-team user, so
 both hits and false alarms are visible. Labels decide nothing here: they only
 mark which flagged users were red team and how accurate each path is.
@@ -17,6 +19,7 @@ import pandas as pd
 
 from sentinelgraph.config.settings import Settings
 from sentinelgraph.graph.build import EDGE_SCORES_FILE, EDGES_FILE, ensure_graph
+from sentinelgraph.graph.learned import LEARNED_EDGES_FILE, ensure_learned
 from sentinelgraph.graph.paths import (
     flagged_users,
     path_accuracy,
@@ -28,6 +31,11 @@ from sentinelgraph.labels.redteam import load_redteam_parquet
 from sentinelgraph.utils.logging_utils import fields, get_logger
 
 logger = get_logger(__name__)
+
+MODELS = {
+    "link": ("link_surprise_max", "link-anomaly score"),
+    "learned": ("learned_link_max", "learned link score"),
+}
 
 
 def _safe(name: str) -> str:
@@ -44,10 +52,11 @@ def redteam_visibility(
     days: list[int] | tuple[int, int],
     threshold: float,
 ) -> dict[str, int]:
-    """How many red-team hops in the window the link model can see at all.
+    """How many red-team hops in the window a model scores at all, and how many pass.
 
-    The model scores only new user->destination edges, so a red-team hop over
-    an edge the user already had is invisible to it, however suspicious.
+    The explainable model scores only new user->destination edges, so a
+    red-team hop over an edge the user already had is invisible to it, however
+    suspicious. The learned model scores every machine-to-machine edge.
     """
     hops = redteam[redteam["day"].between(*days)]
     hops = hops[hops["source_computer"] != hops["destination_computer"]]
@@ -60,7 +69,7 @@ def redteam_visibility(
     )
     return {
         "redteam_hops": len(hops),
-        "redteam_hops_on_new_edges": len(scored),
+        "redteam_hops_scored": len(scored),
         "redteam_hops_above_threshold": int((scored["surprise"] >= threshold).sum()),
     }
 
@@ -73,20 +82,42 @@ def run_attack_paths(
     split: str = "test",
     top_n: int = 10,
     rebuild: bool = False,
+    model: str = "link",
 ) -> tuple[dict[str, Path], dict[str, Any]]:
     """Reconstruct, draw and check attack paths; write a markdown summary."""
     started = time.perf_counter()
     cfg, ev = settings.graph, settings.evaluation
     if split not in ev.splits or split == "fit":
         raise ValueError(f"split must be one of {[s for s in ev.splits if s != 'fit']}")
+    if model not in MODELS:
+        raise ValueError(f"model must be one of {sorted(MODELS)}")
+    score_column, score_name = MODELS[model]
     first, last = ev.splits["fit"][0], ev.splits["test"][1]
+    fit_last = ev.splits["fit"][1]
+    graph_dir = Path(graph_dir)
     graph_path = ensure_graph(parquet_dir, graph_dir, first, last, ev.population, cfg, rebuild)
     edges = pd.read_parquet(graph_dir / EDGES_FILE)
     edge_scores = pd.read_parquet(graph_dir / EDGE_SCORES_FILE)
-    graph = pd.read_parquet(graph_path, columns=["day", "user", "link_surprise_max"])
     days = ev.splits[split]
-    threshold = surprise_threshold(edge_scores, first, days[0], cfg.path_edge_quantile)
-    in_split = graph[graph["day"].between(*days)].rename(columns={"link_surprise_max": "score"})
+    if model == "link":
+        graph = pd.read_parquet(graph_path, columns=["day", "user", score_column])
+        threshold = surprise_threshold(edge_scores, first, days[0], cfg.path_edge_quantile)
+        window = (first + 1, days[0] - 1)
+    else:
+        graph = pd.read_parquet(
+            ensure_learned(graph_dir, ev.splits["fit"], settings.link_model, rebuild),
+            columns=["day", "user", score_column],
+        )
+        # Keep the explainable terms where the edge is new, for the hop table.
+        terms = edge_scores[["day", "user", "dst", "rarity", "community", "novelty"]]
+        edge_scores = pd.read_parquet(graph_dir / LEARNED_EDGES_FILE).merge(
+            terms, on=["day", "user", "dst"], how="left"
+        )
+        # Days before the split that the embeddings did not see: from the
+        # scorer's held-out day (the last fit day) on.
+        threshold = surprise_threshold(edge_scores, fit_last - 1, days[0], cfg.path_edge_quantile)
+        window = (fit_last, days[0] - 1)
+    in_split = graph[graph["day"].between(*days)].rename(columns={score_column: "score"})
     budget = max(ev.budgets)
     flagged = flagged_users(in_split, budget, seed=ev.seeds[0])
     redteam = load_redteam_parquet(parquet_dir)
@@ -99,7 +130,8 @@ def run_attack_paths(
     )
 
     output_dir = Path(output_dir)
-    image_dir = output_dir / "attack_paths"
+    suffix = "" if model == "link" else f"_{model}"
+    image_dir = output_dir / f"attack_paths{suffix}"
     image_dir.mkdir(parents=True, exist_ok=True)
     rows = []
     for record in chosen.to_dict("records"):
@@ -148,12 +180,16 @@ def run_attack_paths(
         return sum(values) / len(values) if values else None
 
     summary = {
+        "model": model,
+        "score_name": score_name,
+        "image_dir": image_dir.name,
         "split": split,
         "days": list(days),
         "budget_per_day": budget,
         "surprise_threshold": threshold,
-        "threshold_rule": f"quantile {cfg.path_edge_quantile} of new-edge surprise on days "
-        f"{first + 1}-{days[0] - 1}, before the split",
+        "threshold_rule": f"quantile {cfg.path_edge_quantile} of "
+        f"{'new-edge' if model == 'link' else 'edge'} surprise on "
+        f"{_days(*window)}, before the split",
         "flagged_users": len(flagged),
         "redteam_users_in_split": len(attackers),
         "flagged_redteam_users": flagged_red,
@@ -165,7 +201,10 @@ def run_attack_paths(
         "runtime_seconds": round(time.perf_counter() - started, 1),
         "users": rows,
     }
-    paths = {"json": output_dir / "attack_paths.json", "markdown": output_dir / "attack_paths.md"}
+    paths = {
+        "json": output_dir / f"attack_paths{suffix}.json",
+        "markdown": output_dir / f"attack_paths{suffix}.md",
+    }
     paths["json"].write_text(json.dumps(summary, indent=2) + "\n", encoding="utf-8", newline="\n")
     paths["markdown"].write_text(render_attack_paths(summary), encoding="utf-8", newline="\n")
     logger.info("attack_paths_written", extra=fields(users=len(rows), path=output_dir))
@@ -179,12 +218,33 @@ def render_attack_paths(summary: dict[str, Any]) -> str:
     def pct(value: float | None) -> str:
         return "n/a" if value is None else f"{value:.0%}"
 
+    model = summary.get("model", "link")
+    command = "sentinelgraph attack-paths" + ("" if model == "link" else f" --model {model}")
+    if model == "link":
+        visibility = (
+            f"The link model scores only new user-to-host edges. Of the "
+            f"{summary['redteam_hops']} distinct red-team hops in the split, "
+            f"{summary['redteam_hops_scored']} are on such an edge and "
+            f"{summary['redteam_hops_above_threshold']} reach the threshold. Only those can "
+            "appear on a path: the others reuse an edge the user already had or score below it."
+        )
+    else:
+        visibility = (
+            f"The learned model scores every machine-to-machine edge, new or not. Of the "
+            f"{summary['redteam_hops']} distinct red-team hops in the split, "
+            f"{summary['redteam_hops_scored']} are scored and "
+            f"{summary['redteam_hops_above_threshold']} reach the threshold. Only those can "
+            "appear on a path."
+        )
+    images = summary.get("image_dir", "attack_paths")
+    score_name = summary.get("score_name", "link-anomaly score")
+
     lines = [
         "# Attack paths",
         "",
-        f"Generated by `sentinelgraph attack-paths`. {summary['split'].capitalize()} split, "
+        f"Generated by `{command}`. {summary['split'].capitalize()} split, "
         f"{_days(first, last)}. A user is flagged when one of their user-days is in the top "
-        f"{summary['budget_per_day']} of its day by link-anomaly score. A hop is anomalous when "
+        f"{summary['budget_per_day']} of its day by {score_name}. A hop is anomalous when "
         f"its surprise is at least {summary['surprise_threshold']:.2f} "
         f"({summary['threshold_rule']}).",
         "",
@@ -195,18 +255,14 @@ def render_attack_paths(summary: dict[str, Any]) -> str:
         f"(precision). The {summary['paths_on_attack_days']} paths on days with red-team "
         f"activity cover {pct(summary['mean_recall'])} of that activity on average (recall).",
         "",
-        f"The link model scores only new user-to-host edges. Of the "
-        f"{summary['redteam_hops']} distinct red-team hops in the split, "
-        f"{summary['redteam_hops_on_new_edges']} are on such an edge and "
-        f"{summary['redteam_hops_above_threshold']} reach the threshold. Only those can appear "
-        "on a path: the others reuse an edge the user already had or score below it.",
+        visibility,
         "",
         "| User | Red team | Flagged days | Max score | Hops | Confirmed | Precision | Recall "
         "| Image |",
         "| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | --- |",
     ]
     for r in summary["users"]:
-        image = f"[png](attack_paths/{r['image']})" if r["image"] else "no anomalous hops"
+        image = f"[png]({images}/{r['image']})" if r["image"] else "no anomalous hops"
         lines.append(
             f"| {r['user']} | {'yes' if r['redteam'] else 'no'} | {r['flagged_days']} "
             f"| {r['max_score']:.2f} | {r['hops']} | {r['confirmed_hops']} "

@@ -37,6 +37,7 @@ jobs:
         run: |
           .venv/bin/sentinelgraph graph-evaluate --synthetic
           .venv/bin/sentinelgraph attack-paths --synthetic
+          .venv/bin/sentinelgraph attack-paths --synthetic --model learned
       - name: Upload coverage to Codecov
         if: matrix.python-version == '3.12'
         uses: codecov/codecov-action@v5

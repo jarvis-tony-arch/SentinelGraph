@@ -15,6 +15,7 @@ CLI := $(BIN)/sentinelgraph
 .PHONY: help setup lock lint format typecheck test check run-synthetic synthetic \
         ingest ingest-synthetic profile features train evaluate evaluate-synthetic \
         ablate ablate-synthetic graph graph-evaluate graph-synthetic attack-paths \
+        attack-paths-learned \
         serve dashboard clean
 
 help:  ## List targets
@@ -79,7 +80,7 @@ ablate:  ## Feature-family ablation on held-out days -> results/ablation/
 ablate-synthetic:  ## The same ablation on the synthetic fixture
 	$(CLI) ablate --synthetic
 
-graph:  ## Build authentication graphs and graph features -> data/graph/
+graph:  ## Build graphs, graph features and the learned link model -> data/graph/
 	$(CLI) build-graph
 
 graph-evaluate:  ## Graph vs tabular detection and ensembles -> results/graph/
@@ -88,9 +89,13 @@ graph-evaluate:  ## Graph vs tabular detection and ensembles -> results/graph/
 attack-paths:  ## Attack paths for users flagged by the graph detector -> results/graph/
 	$(CLI) attack-paths
 
+attack-paths-learned:  ## The same, flagged and drawn with the learned link model
+	$(CLI) attack-paths --model learned
+
 graph-synthetic:  ## Graph comparison and attack paths on the synthetic fixture
 	$(CLI) graph-evaluate --synthetic
 	$(CLI) attack-paths --synthetic
+	$(CLI) attack-paths --synthetic --model learned
 
 serve:  ## Phase 11
 	$(CLI) serve
