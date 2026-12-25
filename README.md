@@ -38,7 +38,9 @@ streaming scoring and grounded incident reports. The full plan is in
 > every gain shrinks to about +0.002, and distinct source computers is still best on both
 > windows (0.109 / 0.033). Attack paths work on validation: the best one recovers 10 of
 > one red-team user's hops in time order. On test they find no red-team hops, because
-> only 5 of 59 test red-team hops use a new edge. Details:
+> only 5 of 59 test red-team hops use a new edge. A learned node2vec link model, which
+> also scores reused edges, does worse (0.014 / 0.0016) and adds nothing in ensembles:
+> a reproducible negative result. Details:
 > [`docs/results/phase5/`](docs/results/phase5/); reproduce with `make graph-evaluate`
 > and `make attack-paths`.
 
@@ -51,7 +53,7 @@ streaming scoring and grounded incident reports. The full plan is in
 | 2 | Chunked ingest to Parquet, data card | ✅ Done |
 | 3 | Evaluation harness: time splits, baselines, confidence intervals | ✅ Done |
 | 4 | Feature engineering and ablations | ✅ Done |
-| 5 | Graph features, link-anomaly model, attack paths | ✅ Done (learned link model awaiting approval) |
+| 5 | Graph features, link-anomaly model, attack paths | ✅ Done |
 | 6 | Detector suite and ensemble | Planned |
 | 7 | Explainability | Planned |
 | 8 | RAG over MITRE ATT&CK | Planned |
@@ -111,6 +113,7 @@ sentinelgraph build-graph                       # daily graphs + graph features 
 sentinelgraph graph-evaluate                    # graph vs tabular vs ensembles -> results/graph/
 sentinelgraph attack-paths                      # paths of flagged users -> results/graph/attack_paths/
 sentinelgraph attack-paths --split validate     # the same on the validation days
+sentinelgraph attack-paths --model learned      # paths from the node2vec link model
 ```
 
 `train`, `explain`, `stream` and `serve`
@@ -187,6 +190,7 @@ tests/           # pytest suite and synthetic fixtures
 | `sentinelgraph build-graph` (Phase 5) | days 0-29 -> 4.8 M daily edges, 301,462 user-days | 69 s | 1.7 GB |
 | `sentinelgraph graph-evaluate` (with graph build) | 16 detectors × 2 splits, 1,000 bootstrap resamples | 7.5 min | |
 | `sentinelgraph attack-paths` | test / validate split | 22 s / 9 s | |
+| learned link model (node2vec, in `build-graph` and `graph-evaluate`) | fit days 0-7, 2.37 M edges scored | 102 s | 0.93 GB |
 
 The ingest writes 7.3 GB of Parquet. Figures come from the manifests in
 [`docs/data/`](docs/data/).

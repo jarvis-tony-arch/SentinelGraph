@@ -507,9 +507,74 @@ Attack paths, from the same flagging rule:
 
 So reconstruction works on real red-team users when their movement creates
 new edges (validation), and has nothing to reconstruct when it does not
-(test). A learned link-prediction model scored on every edge, not only new
-ones, is the natural next step. It needs approval (heavy dependency) and
-is listed as an open question.
+(test).
+
+### Learned link prediction: node2vec + logistic scorer (approved add-on)
+The obvious next step was a model that scores every edge, reused ones
+included. It lives in `graph/learned.py` and was fixed before any real-data
+run:
+1. **Graph:** users and hosts from the fit window (days 0-6), with
+   user–source, user–destination and source–destination edges weighted by
+   days seen.
+2. **Embeddings:** node2vec, 32 dimensions, 10 walks of 30 steps per node,
+   p = 1, q = 0.5, skip-gram window 5, 5 epochs. The walks are vectorised
+   numpy with rejection sampling for p and q; skip-gram is gensim's
+   Word2Vec with one worker and a stable token hash, so a fixed seed gives
+   identical embeddings. The reference `node2vec` package precomputes
+   transition tables, which does not fit this graph in memory.
+3. **Scorer:** logistic regression on the element-wise product of the unit
+   user and host embeddings. Positives are the user→host pairs of day 7,
+   which the embeddings did not see. Each gets a negative with the same user
+   and a destination drawn from the positives', so host popularity is equal
+   in both classes and the scorer learns whether a user fits a host. No
+   labels anywhere.
+4. **Scores:** −log P(link) for every machine-to-machine (day, user,
+   destination). Users or hosts missing from the fit graph get a zero
+   embedding and the scorer's intercept. Per user-day: `learned_link_max`
+   and `learned_link_top3`.
+
+The model is fitted once on the fit window and frozen, as every other
+detector is. Gensim is the one new heavy-ish dependency; PyTorch Geometric
+was not needed.
+
+On real data the graph has 31,608 nodes and 364,592 edges. The scorer
+separates day-7 pairs from negatives with ROC-AUC 0.80 (on its own training
+pairs: a sanity check, not a result). 98% of edges scored later have both
+ends embedded.
+
+| PR-AUC | Validate | Test |
+| --- | ---: | ---: |
+| graph_link_anomaly (explainable) | 0.0437 | 0.0026 |
+| graph_learned_link | 0.0140 | 0.0016 |
+| ensemble: explainable + learned | 0.0362 | 0.0033 |
+| ensemble: learned + best feature | 0.0681 | 0.0080 |
+| tabular_best_feature | 0.1087 | 0.0326 |
+
+- **The learned model is worse than the explainable one:** −0.030 on
+  validation (paired CI −0.083 to +0.001) and −0.001 on test. Its ROC-AUC is
+  higher (0.84 against 0.81 on validation, 0.85 against 0.65 on test), so it
+  ranks red-team user-days above typical ones, but not at the very top where
+  PR-AUC and P@K are decided.
+- **It adds nothing in ensembles.** With the explainable score: −0.008 on
+  validation, +0.001 on test, both intervals across zero. With the best
+  feature: worse than the feature alone on both windows.
+- **Why:** most red-team movement goes between hosts that are already
+  connected in the graph's structure (the same team of servers). A
+  structural model calls those links plausible. Its highest scores go to
+  unusual but benign pairs, and to every pair with an unseen user or host,
+  which all share one value (2.43). Several of the red-team users it flags
+  score exactly that.
+- **Attack paths, learned model:** it does see reused edges. On test, 18 of
+  the 59 red-team hops pass its threshold, against 2 for the explainable
+  model. But only 4 of 39 red-team users are flagged (11 with the
+  explainable model). Their paths are 26% red-team hops. Validation: 8 of
+  91 flagged, 34% precision, 47% recall on attack days.
+
+The learned model is kept as a reproducible negative result and as a
+complement for path drawing on reused edges. It is not a better detector.
+Validation still selects `tabular_best_feature`. No setting was tuned after
+seeing these numbers: changing p, q or the dimensions now would be tuning on
+results.
 
 ### Runtime (16-core, 24 GB Windows laptop)
 - Graph tables, days 0-29: 69 s, peak 1.7 GB. Most days take under 1 s;
@@ -517,10 +582,16 @@ is listed as an open question.
 - `sentinelgraph graph-evaluate`, including the graph build: 7.5 minutes
   (16 detectors, two splits, 1,000 bootstrap resamples).
 - `sentinelgraph attack-paths`: 22 s (test), 9 s (validate).
+- Learned link model: 102 s to fit and score (node2vec walks and skip-gram
+  89 s), peak 0.93 GB. `graph-evaluate` with it, reusing the graph tables:
+  7.1 minutes. `attack-paths --model learned`: 7 s per split.
 
 ## Known limitations carried into Phase 6
-- The link model sees only new user→host edges. Reused access, which is
-  most red-team activity on test, is invisible to it.
+- The explainable link model sees only new user→host edges. Reused access,
+  which is most red-team activity on test, is invisible to it. The learned
+  model sees it but cannot tell it apart from normal reuse.
+- The learned model is frozen after the fit window, so hosts first seen
+  later are all "unknown" and score alike.
 - Louvain communities refresh weekly, so community distance lags by up to
   6 days.
 - Paths are drawn per user. Movement split across several accounts is not

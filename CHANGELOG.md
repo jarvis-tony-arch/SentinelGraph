@@ -21,6 +21,15 @@ All notable changes are listed here. The format follows
   against red-team hops (precision and recall). The report also counts how
   many red-team hops the link model can see at all.
 - A rank-average ensemble (mean of within-day percentile ranks).
+- A learned link-prediction model, approved as an add-on: node2vec
+  embeddings of the fit window's user/host graph (vectorised biased walks,
+  gensim skip-gram) and a logistic scorer trained on held-out day-7 pairs
+  against popularity-matched negatives. It scores every machine-to-machine
+  edge, reused ones included. `graph-evaluate` compares it and two
+  ensembles, and `attack-paths --model learned` draws paths from it. On
+  real data it is worse than the explainable score (validation PR-AUC
+  0.014 against 0.044, test 0.0016 against 0.0026) and does not improve
+  any ensemble. Reported as a negative result.
 - `sentinelgraph build-graph`, `graph-evaluate` and `attack-paths`, with
   `make graph`, `make graph-evaluate`, `make attack-paths` and
   `make graph-synthetic`. CI runs the last two end to end on synthetic data.
@@ -34,8 +43,8 @@ All notable changes are listed here. The format follows
   edge.
 
 ### Changed
-- Dependencies: `networkx` added, `scipy` pinned explicitly (it was already
-  installed through scikit-learn).
+- Dependencies: `networkx` and `gensim` added, `scipy` pinned explicitly
+  (it was already installed through scikit-learn).
 - `render_markdown` and `plot_pr_curves` take a method list and a title, so
   other reports reuse them.
 

@@ -18,6 +18,9 @@ Splits (days, inclusive): fit 0-7, validate 8-14, test 15-29. Seeds: 5. Stochast
 | ensemble_link_tabular_if | 0.0896 ± 0.0026 [0.0468, 0.1684] | 0.850 ± 0.002 | 0.151 ± 0.008 | 0.139 ± 0.007 | 0.099 ± 0.003 | 0.288 ± 0.010 | 6.6/19.4/26.6 of 91 | 24.6 of 88 | 9.7 ± 0.2 | 0.160 ± 0.004 |
 | ensemble_link_best_feature | 0.0964 [0.0457, 0.1822] | 0.870 | 0.143 | 0.137 | 0.100 | 0.292 | 7/17/26 of 91 | 24 of 88 | 10.1 | 0.192 |
 | if_tabular_plus_graph | 0.0825 ± 0.0076 [0.0376, 0.1437] | 0.871 ± 0.007 | 0.166 ± 0.016 | 0.120 ± 0.004 | 0.082 ± 0.006 | 0.238 ± 0.017 | 9.8/16.4/23.2 of 91 | 21.2 of 88 | 10.1 ± 0.3 | 0.142 ± 0.009 |
+| graph_learned_link | 0.0140 [0.0090, 0.0250] | 0.843 | 0.029 | 0.023 | 0.019 | 0.057 | 2/4/6.8 of 91 | 5.8 of 88 | 12.6 | 0.042 |
+| ensemble_learned_link | 0.0362 [0.0229, 0.0607] | 0.853 | 0.057 | 0.046 | 0.066 | 0.192 | 3/6/19 of 91 | 18 of 88 | 10.1 | 0.059 |
+| ensemble_learned_best_feature | 0.0681 [0.0416, 0.1174] | 0.873 | 0.086 | 0.120 | 0.106 | 0.308 | 5/18/30 of 91 | 28 of 88 | 9.9 | 0.137 |
 
 ## Test (days 15-29)
 
@@ -33,6 +36,9 @@ Splits (days, inclusive): fit 0-7, validate 8-14, test 15-29. Seeds: 5. Stochast
 | ensemble_link_tabular_if | 0.0051 ± 0.0005 [0.0006, 0.0224] | 0.726 ± 0.006 | 0.023 ± 0.004 | 0.013 ± 0.001 | 0.010 ± 0.001 | 0.150 ± 0.017 | 1.6/2/3 of 39 | 0 of 9 | 14.7 ± 0.0 | 0.032 ± 0.006 |
 | ensemble_link_best_feature | 0.0082 [0.0015, 0.0347] | 0.783 | 0.027 | 0.013 | 0.012 | 0.188 | 2/3/5 of 39 | 0 of 9 | 9.8 | 0.055 |
 | if_tabular_plus_graph | 0.0044 ± 0.0012 [0.0006, 0.0263] | 0.781 ± 0.011 | 0.016 ± 0.008 | 0.010 ± 0.002 | 0.007 ± 0.002 | 0.117 ± 0.028 | 1/1.2/2.0 of 39 | 0.2 of 9 | 96.7 ± 57.0 | 0.011 ± 0.001 |
+| graph_learned_link | 0.0016 [0.0007, 0.0037] | 0.848 | 0.000 | 0.000 | 0.002 | 0.025 | 0/0/1.2 of 39 | 0 of 9 | 251.9 | 0.005 |
+| ensemble_learned_link | 0.0033 [0.0007, 0.0177] | 0.823 | 0.007 | 0.011 | 0.007 | 0.104 | 1/2/3 of 39 | 0 of 9 | 9.8 | 0.012 |
+| ensemble_learned_best_feature | 0.0080 [0.0015, 0.0449] | 0.859 | 0.033 | 0.021 | 0.014 | 0.225 | 1/2/4.8 of 39 | 0 of 9 | 10.2 | 0.028 |
 
 P@K and R@K: precision and recall of the top K user-days per day. TTD: from a user's first red-team event in the split to the end of the day of their first alerted positive user-day. `random` is the chance floor; its PR-AUC is about the prevalence.
 
@@ -48,6 +54,11 @@ P@K and R@K: precision and recall of the top K user-days per day. TTD: from a us
 | ensemble_link_best_feature minus tabular_best_feature | -0.0123 [-0.0760, +0.0299] | -0.0244 [-0.0897, -0.0009] |
 | ensemble_link_best_feature minus graph_link_anomaly | +0.0527 [+0.0247, +0.0967] | +0.0057 [+0.0007, +0.0264] |
 | if_tabular_plus_graph minus tabular_if | +0.0455 [+0.0218, +0.0924] | +0.0015 [-0.0000, +0.0196] |
+| graph_learned_link minus graph_link_anomaly | -0.0297 [-0.0833, +0.0010] | -0.0009 [-0.0056, +0.0005] |
+| graph_learned_link minus tabular_if | -0.0231 [-0.0444, +0.0010] | -0.0013 [-0.0035, +0.0006] |
+| graph_learned_link minus tabular_best_feature | -0.0947 [-0.1787, -0.0398] | -0.0310 [-0.1190, -0.0018] |
+| ensemble_learned_link minus graph_link_anomaly | -0.0075 [-0.0485, +0.0180] | +0.0008 [-0.0005, +0.0101] |
+| ensemble_learned_best_feature minus tabular_best_feature | -0.0406 [-0.1057, +0.0001] | -0.0246 [-0.0872, -0.0009] |
 
 Best main method on validation: **tabular_best_feature**.
 
@@ -63,3 +74,5 @@ Best main method on validation: **tabular_best_feature**.
 | community_crossings | 0.0127 | 0.0003 |
 | link_surprise_max | 0.0437 | 0.0026 |
 | link_surprise_top3 | 0.0947 | 0.0036 |
+| learned_link_max | 0.0140 | 0.0016 |
+| learned_link_top3 | 0.0130 | 0.0018 |
