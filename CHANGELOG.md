@@ -4,6 +4,37 @@ All notable changes are listed here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow
 [Semantic Versioning](https://semver.org/).
 
+## [0.7.0] - Phase 6: detector suite and ensemble
+
+### Added
+- LOF (novelty mode), ECOD, COPOD and a small bottleneck autoencoder
+  (scikit-learn MLP) behind the shared `fit(train, seed)` / `score(rows)`
+  interface, with the Isolation Forest and the Phase 5 link score.
+- ECOD and COPOD score each row against the fit window's empirical CDFs
+  only. PyOD's batch scoring mixes the scored batch into the CDFs, which
+  would leak later days into earlier scores. A test matches them to PyOD
+  one row at a time.
+- Weighted `RankAverage`, and an ensemble whose weights come from a grid
+  chosen by mean validation PR-AUC over seeds. A test shows the choice is
+  unchanged when the whole test window is replaced with noise.
+- `sentinelgraph detectors` (`make detectors`, `make detectors-synthetic`):
+  the final test table with intervals for every method, including those
+  that do not help, and paired differences against the Isolation Forest
+  and against distinct source computers.
+- Optional MLflow tracking (`.[tracking]` extra, `make setup-tracking`,
+  `requirements-tracking.lock`): params, metrics, artefacts and the git
+  commit, in a local SQLite store, with telemetry off. CI tests it on
+  Python 3.12.
+- Real-data results in `docs/results/phase6/`. On test, ECOD (PR-AUC 0.025)
+  and COPOD (0.015) beat the Isolation Forest (0.003). LOF, the autoencoder
+  and the validation-weighted ensemble (0.127 on validation, 0.013 on test)
+  do not hold up. Distinct source computers (0.033) is still best.
+
+### Changed
+- pyarrow pinned to 26.0.1 (was 27.0.0) so the tracking extra resolves;
+  every Phase 4 and 5 number reproduced unchanged.
+- PyOD 3.6.10 added as a development dependency, for the reference test.
+
 ## [0.6.0] - Phase 5: graph intelligence
 
 ### Added

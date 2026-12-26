@@ -604,3 +604,143 @@ results.
   (reported separately as ± std).
 - `off_hours_share` needs some history per user. Users with only a day or
   two of history have most hours marked unusual.
+
+## Phase 6: detector suite and ensemble
+
+### One interface, six detectors
+Every detector has `fit(train, seed)` on fit-window user-days and
+`score(rows)`, higher meaning more suspicious (`models/baselines.py`,
+`models/detectors.py`). None of them imports the label module; a test
+checks this. The tabular detectors use the 26 Phase 4 features and the same
+preprocessing (signed `log1p`, then standard scaling), fitted on the fit
+window only.
+
+| Detector | Score | Notes |
+| --- | --- | --- |
+| `isolation_forest` | negated `score_samples` | Phase 4 model, 200 trees |
+| `lof` | negated novelty-mode LOF score | 20 neighbours, fitted on a seeded sample of 20,000 fit rows |
+| `ecod` | sum over features of the most extreme empirical tail probability, −log | Li et al. 2022 |
+| `copod` | sum over features of the skewed tail or the mean of both tails, −log | Li et al. 2020 |
+| `autoencoder` | mean squared reconstruction error | scikit-learn MLP, 26-16-4-16-26, tanh, early stopping, seeded sample of 20,000 fit rows |
+| `graph_link_anomaly` | Phase 5 explainable link score | no fitting |
+
+`tabular_best_feature` (distinct source computers) and `random` are kept
+in the table as the bar and the floor.
+
+**ECOD and COPOD are written here, with PyOD as the reference.** PyOD's
+`decision_function` recomputes the empirical CDFs on the training rows
+*plus the whole batch being scored*. A test-day score would then depend on
+the other test days in the batch, including later ones, which breaks
+working rule 4. The versions in `models/detectors.py` score every row
+against the fit window's CDFs alone. That is exactly what PyOD returns for a
+batch of one row, and a test (`test_ecod_copod_match_pyod_one_row_at_a_time`)
+checks this against PyOD. A second test checks that scoring a row alone or in
+a batch gives the same score. PyOD is therefore a development dependency
+only, so the runtime install does not pull in numba and llvmlite (about
+200 MB).
+
+**The autoencoder uses scikit-learn, not a deep-learning framework.** A
+26-input bottleneck network does not need PyTorch (about 700 MB).
+
+### Ensembles: rank average, weights chosen on validation only
+Scores live on different scales, so each member's score becomes a
+percentile rank within its day, and the ensemble takes the weighted mean
+(`models/ensemble.py`).
+
+- `ensemble_equal`: the six spec detectors with equal weights. Nothing is
+  tuned.
+- `ensemble_validated`: one weight per detector, from the grid {0, 1, 2},
+  for all seven pool members (the six detectors plus distinct source
+  computers). At least two members must have weight. Weight vectors that
+  are multiples of each other rank the same, so only one of each is kept,
+  which leaves 2,052 candidates. Each is scored by mean validation PR-AUC
+  over the five seeds, using the harness's own `average_precision`, so the
+  number optimised is the number reported. Ties go to fewer members. The
+  test window is not read: `test_weights_are_chosen_without_the_test_window`
+  replaces every test-window feature and label with noise and checks that
+  the chosen weights are unchanged.
+
+`CachedDetector` keeps each member's fitted model and scores per seed, so
+the weight search and both ensembles reuse one fit per detector and seed.
+
+### Experiment tracking
+`sentinelgraph detectors` logs each run to MLflow when the optional
+`tracking` extra is installed (`evaluation/tracking.py`):
+
+- Params: the evaluation and detector settings, and the chosen weights.
+- Metrics: mean PR-AUC, ROC-AUC, R@50 and users caught @50 per method and
+  window.
+- Artefacts: `metrics.json`, `summary.json`, `comparison.md` and
+  `pr_curves.png`.
+- Tags: the git commit, the package version and the command.
+
+The store is a local SQLite file. MLflow's file store is deprecated, and
+`mlflow-skinny` cannot use SQLite, so the extra is full MLflow. It
+has its own lock file, `requirements-tracking.lock`, because MLflow needs
+`pyarrow<27`. The core pin moved from pyarrow 27.0.0 to 26.0.1 so that
+both locks agree; every Phase 4 and 5 number reproduced exactly afterwards.
+MLflow's usage telemetry is switched off before it is imported. CI installs
+the extra on Python 3.12, runs the MLflow test and makes one tracked run.
+
+### Results on real data (`docs/results/phase6/`)
+Test window, days 15-29: 48 positive user-days from 39 red-team users.
+Paired differences use the 95% cluster bootstrap over users.
+
+| Method | Validate PR-AUC | Test PR-AUC [95% CI] | minus Isolation Forest | minus best feature |
+| --- | ---: | ---: | --- | --- |
+| `isolation_forest` | 0.0370 | 0.0029 [0.0006, 0.0067] | | −0.0297 [−0.1164, −0.0020] |
+| `lof` | 0.0057 | 0.0014 [0.0007, 0.0025] | −0.0015 [−0.0052, +0.0007] | −0.0312 [−0.1204, −0.0018] |
+| `ecod` | 0.1204 | 0.0245 [0.0017, 0.0916] | +0.0216 [+0.0010, +0.0871] | −0.0082 [−0.0418, +0.0039] |
+| `copod` | 0.1141 | 0.0149 [0.0012, 0.0702] | +0.0120 [+0.0004, +0.0626] | −0.0177 [−0.0670, −0.0015] |
+| `autoencoder` | 0.0121 | 0.0013 [0.0004, 0.0030] | −0.0016 [−0.0056, +0.0010] | −0.0313 [−0.1208, −0.0023] |
+| `graph_link_anomaly` | 0.0437 | 0.0026 [0.0006, 0.0090] | −0.0003 [−0.0008, +0.0037] | −0.0301 [−0.1141, −0.0017] |
+| `tabular_best_feature` | 0.1087 | 0.0326 [0.0026, 0.1227] | +0.0297 [+0.0020, +0.1164] | |
+| `ensemble_equal` | 0.0713 | 0.0064 [0.0009, 0.0139] | +0.0035 [+0.0001, +0.0108] | −0.0262 [−0.1110, −0.0017] |
+| `ensemble_validated` | 0.1267 | 0.0128 [0.0017, 0.0571] | +0.0099 [+0.0009, +0.0505] | −0.0199 [−0.0765, −0.0008] |
+
+What the numbers say:
+
+- **ECOD and COPOD are the only models that help.** They beat the Isolation
+  Forest on test with intervals above zero, and ECOD catches 6 of 39
+  red-team users in the daily top 50, against 2 for the forest. ECOD is
+  also the model closest to the one-line heuristic; its gap to distinct
+  source computers (−0.008) has an interval that includes zero.
+- **LOF and the autoencoder do not help.** Both are below the Isolation
+  Forest on validation and on test. One possible reason: both measure
+  distance or reconstruction error across all 26 scaled features at once,
+  while a red-team user-day is extreme on only a few of them. ECOD and
+  COPOD add up per-feature tail scores, so a few extreme features are
+  enough. This is an interpretation, not something tested here.
+- **Choosing weights on validation does not carry over to test.** The
+  validated ensemble (IF 1, ECOD 2, COPOD 2, link score 1, best feature 2)
+  is the best method on validation (0.127), but on test it falls to 0.013:
+  below ECOD alone and below distinct source computers, whose gap has an
+  interval below zero. The weight search is flat at the top (the ten best
+  vectors span 0.124 to 0.127), and the forest and the link score, which
+  the search kept, lose almost all their signal on test (Phase 5). The
+  equal-weight ensemble is worse than its best members on both windows.
+- **Nothing beats distinct source computers on test.** It has been the
+  strongest single signal since Phase 4, and no detector or ensemble here
+  changes that. The validation-to-test drop that every method shows
+  (prevalence 0.17% → 0.03%; 88 of 91 validation red-team users are new
+  to that split, against 9 of 39 on test) is the main open problem.
+- Of the 9 red-team users who are new to the test split, none is caught in
+  the daily top 50 by ECOD, COPOD, the forest, the link score, the best
+  feature or either ensemble. Random, LOF and the autoencoder each catch
+  one, in one of their five seeds (0.2 of 9 on average).
+
+### Runtime (16-core, 24 GB Windows laptop)
+`sentinelgraph detectors`, reusing the feature and graph tables: 292 s,
+peak 0.75 GB. About 2 minutes go to loading the tables, fitting the
+detectors for each seed and scoring the 2,052 weight vectors × 5 seeds on
+72,450 validation user-days. The other 3 minutes are the harness: 10
+methods, two splits, 5 seeds, 1,000 bootstrap resamples.
+
+## Known limitations carried into Phase 7
+- Ensemble weights tuned on one validation week overfit it. A coarser
+  search, or a choice that also asks for stability across validation days,
+  might transfer better. Neither was tried, so that test-window results
+  never steer the method.
+- ECOD and COPOD are deterministic, so their rows have no seed spread.
+- The autoencoder and LOF fit on a 20,000-row sample of the fit window.
+- All earlier Phase 5 limitations still apply.

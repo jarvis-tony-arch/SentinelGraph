@@ -43,6 +43,15 @@ streaming scoring and grounded incident reports. The full plan is in
 > a reproducible negative result. Details:
 > [`docs/results/phase5/`](docs/results/phase5/); reproduce with `make graph-evaluate`
 > and `make attack-paths`.
+>
+> **Detector suite (Phase 6):** Isolation Forest, LOF, ECOD, COPOD, an autoencoder and
+> the link score behind one interface, plus two rank-average ensembles. Final test
+> PR-AUC (95% interval): ECOD 0.025 [0.002, 0.092] and COPOD 0.015 beat the Isolation
+> Forest (0.003) with intervals above zero; LOF (0.001) and the autoencoder (0.001) do
+> not. The ensemble with weights chosen on validation is best on validation (0.127) but
+> drops to 0.013 on test. Distinct source computers is still best on test (0.033), and
+> no model beats it: ECOD is the closest, at −0.008 [−0.042, +0.004]. Details:
+> [`docs/results/phase6/`](docs/results/phase6/); reproduce with `make detectors`.
 
 ## Status
 
@@ -54,7 +63,7 @@ streaming scoring and grounded incident reports. The full plan is in
 | 3 | Evaluation harness: time splits, baselines, confidence intervals | ✅ Done |
 | 4 | Feature engineering and ablations | ✅ Done |
 | 5 | Graph features, link-anomaly model, attack paths | ✅ Done |
-| 6 | Detector suite and ensemble | Planned |
+| 6 | Detector suite and ensemble | ✅ Done |
 | 7 | Explainability | Planned |
 | 8 | RAG over MITRE ATT&CK | Planned |
 | 9 | Investigation agent | Planned |
@@ -114,6 +123,8 @@ sentinelgraph graph-evaluate                    # graph vs tabular vs ensembles 
 sentinelgraph attack-paths                      # paths of flagged users -> results/graph/attack_paths/
 sentinelgraph attack-paths --split validate     # the same on the validation days
 sentinelgraph attack-paths --model learned      # paths from the node2vec link model
+sentinelgraph detectors                         # detector suite + ensembles -> results/detectors/
+sentinelgraph detectors --no-track              # the same without MLflow logging
 ```
 
 `train`, `explain`, `stream` and `serve`
@@ -149,10 +160,19 @@ The LANL dataset is large and is downloaded through a short form on the LANL sit
 | `make typecheck` | strict mypy on `src/sentinelgraph` |
 | `make test` | pytest with coverage; fails below 80% |
 | `make check` | everything CI runs |
-| `make lock` | re-pin `requirements.lock` (needs `uv`) |
+| `make lock` | re-pin `requirements.lock` and `requirements-tracking.lock` (needs `uv`) |
+| `make setup-tracking` | `make setup` plus the optional MLflow extra |
 
 `make setup` installs pre-commit hooks that run ruff, mypy and basic file checks
-on every commit. Changes are listed in [`CHANGELOG.md`](CHANGELOG.md).
+on every commit.
+
+**Experiment tracking (optional).** With `make setup-tracking` (or
+`pip install -r requirements-tracking.lock`), `sentinelgraph detectors` also logs
+each run to MLflow: its settings, every mean metric, the files it wrote and the git
+commit. Runs are stored in `mlflow.db` and `mlruns/` (both gitignored); browse
+them with `mlflow ui --backend-store-uri sqlite:///mlflow.db`. MLflow's usage
+telemetry is switched off. Without the extra, nothing is logged and every number
+is still in the results folder. Changes are listed in [`CHANGELOG.md`](CHANGELOG.md).
 
 ## Project structure
 
@@ -163,7 +183,7 @@ src/sentinelgraph/
 ├── labels/      # red-team labels, evaluation only
 ├── features/    # 26 user-day features in 5 families (streamed, no look-ahead)
 ├── graph/       # daily auth graphs, graph features, link-anomaly model, attack paths
-├── models/      # baselines behind one fit/score interface, Isolation Forest, ensembles
+├── models/      # detectors behind one fit/score interface (IF, LOF, ECOD, COPOD, autoencoder), ensembles
 ├── evaluation/  # time-split harness, bootstrap CIs, reports, data profile
 ├── utils/       # structured logging, run metadata
 ├── synthetic.py # synthetic LANL-format data generator
@@ -191,6 +211,7 @@ tests/           # pytest suite and synthetic fixtures
 | `sentinelgraph graph-evaluate` (with graph build) | 16 detectors × 2 splits, 1,000 bootstrap resamples | 7.5 min | |
 | `sentinelgraph attack-paths` | test / validate split | 22 s / 9 s | |
 | learned link model (node2vec, in `build-graph` and `graph-evaluate`) | fit days 0-7, 2.37 M edges scored | 102 s | 0.93 GB |
+| `sentinelgraph detectors` (Phase 6) | 2,052 weight vectors on validation, then 10 methods × 2 splits, 1,000 bootstrap resamples | 4.9 min | 0.75 GB |
 
 The ingest writes 7.3 GB of Parquet. Figures come from the manifests in
 [`docs/data/`](docs/data/).
