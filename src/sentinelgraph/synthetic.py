@@ -41,6 +41,34 @@ NOISY_USERS = ["U40", "U77", "U151"]
 REDTEAM_USERS = ["U66", "U101", "U212", "U250", "U289"]
 REDTEAM_UNOBSERVED = ["U9999"]  # in ground truth but absent from auth sample
 LATE_REDTEAM_USER = "U180"  # attacks on day 2 only, so the test split has a positive
+# Features the late attacker's behaviour raises (used by the Phase 7 sanity
+# check): ~30 NTLM hops to random hosts in a few hours from 03:00, 0-2 failed
+# guesses before each hop, moving on to the reached host half the time.
+LATE_REDTEAM_SIGNALS = frozenset(
+    {
+        "total_events",
+        "success_events",
+        "failed_events",
+        "failure_rate",
+        "failure_burst_max",
+        "burstiness",
+        "active_buckets",
+        "night_share",
+        "off_hours_share",
+        "day_type_volume_ratio",
+        "first_seen_destinations",
+        "first_seen_src_dst_pairs",
+        "rare_destinations",
+        "unique_destination_computers",
+        "unique_source_computers",
+        "destination_entropy",
+        "ntlm_share",
+        "z_total_events",
+        "z_unique_destinations",
+        "z_failed_events",
+        "peer_destination_deviation",
+    }
+)
 
 
 def _user(name: str) -> str:

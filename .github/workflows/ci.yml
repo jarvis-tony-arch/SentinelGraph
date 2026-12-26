@@ -40,6 +40,8 @@ jobs:
           .venv/bin/sentinelgraph attack-paths --synthetic --model learned
       - name: Detector suite end to end on synthetic data
         run: .venv/bin/sentinelgraph detectors --synthetic --no-track
+      - name: Alert explanations and sanity checks on synthetic data
+        run: .venv/bin/sentinelgraph explain --synthetic
       # The optional MLflow extra, on one Python version: install it from its
       # own lock, then run its test and a tracked run.
       - name: MLflow tracking (optional extra)

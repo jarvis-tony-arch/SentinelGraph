@@ -71,8 +71,7 @@ def test_run_rejects_bad_contamination():
 @pytest.mark.parametrize(
     ("command", "phase"),
     [
-        ("train", 6),
-        ("explain", 7),
+        ("train", 11),
         ("stream", 10),
         ("serve", 11),
     ],

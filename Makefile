@@ -15,7 +15,7 @@ CLI := $(BIN)/sentinelgraph
 .PHONY: help setup lock lint format typecheck test check run-synthetic synthetic \
         ingest ingest-synthetic profile features train evaluate evaluate-synthetic \
         ablate ablate-synthetic graph graph-evaluate graph-synthetic attack-paths \
-        attack-paths-learned detectors detectors-synthetic setup-tracking \
+        attack-paths-learned detectors detectors-synthetic setup-tracking explain explain-synthetic \
         serve dashboard clean
 
 help:  ## List targets
@@ -70,7 +70,7 @@ profile:  ## Data profile of ingested data -> results/data/
 features:  ## Build user-day features for the evaluation days -> data/features/
 	$(CLI) build-features
 
-train:  ## Phase 6
+train:  ## Phase 11 (saved detectors for the API)
 	$(CLI) train
 
 evaluate:  ## Baseline comparison on held-out days -> results/evaluation/
@@ -102,6 +102,12 @@ detectors:  ## Phase 6 detector suite + validation-weighted ensemble; logs to ML
 
 detectors-synthetic:  ## The detector suite on the synthetic fixture
 	$(CLI) detectors --synthetic
+
+explain:  ## Phase 7: explained alerts, global view and sanity checks
+	$(CLI) explain
+
+explain-synthetic:  ## The same on the synthetic fixture (with the planted-attacker check)
+	$(CLI) explain --synthetic
 
 graph-synthetic:  ## Graph comparison and attack paths on the synthetic fixture
 	$(CLI) graph-evaluate --synthetic

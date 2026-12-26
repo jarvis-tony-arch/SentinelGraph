@@ -97,6 +97,14 @@ detectors:                        # Phase 6: detector suite and ensemble
   ensemble_weight_grid: [0.0, 1.0, 2.0]  # weights chosen on validation only
   ensemble_min_members: 2
 
+explain:                          # Phase 7: alert explanations
+  detector: ecod                  # ecod or copod: additive, so contributions are exact
+  top_reasons: 5
+  history_days: 30                # the user's own baseline, from earlier days only
+  min_history_days: 3
+  report_alerts: 20               # highest-scored alerts written out per split
+  deletion_draws: 5               # random-feature draws in the deletion check
+
 tracking:                         # MLflow; only with `pip install -e .[tracking]`
   enabled: true
   uri: sqlite:///mlflow.db

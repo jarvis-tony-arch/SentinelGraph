@@ -125,9 +125,11 @@ sentinelgraph attack-paths --split validate     # the same on the validation day
 sentinelgraph attack-paths --model learned      # paths from the node2vec link model
 sentinelgraph detectors                         # detector suite + ensembles -> results/detectors/
 sentinelgraph detectors --no-track              # the same without MLflow logging
+sentinelgraph explain                           # explained alerts, global view, checks -> results/explain/
+sentinelgraph explain --user U1@DOM1 --day 17   # the top 5 reasons for one user-day
 ```
 
-`train`, `explain`, `stream` and `serve`
+`train`, `stream` and `serve`
 already exist. Until their phase is delivered, they exit with code 2 and say which
 phase that is.
 

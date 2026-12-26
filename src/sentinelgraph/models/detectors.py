@@ -117,12 +117,22 @@ class _EmpiricalTails(_Tabular):
         self.name = name
         self._sorted = np.empty((0, 0))
         self._skew_sign = np.empty(0)
+        self._varies = np.empty(0, dtype=bool)
 
     def fit(self, train: pd.DataFrame, seed: int) -> Self:
         x = self._fit_prep(train)
         self._sorted = np.sort(x, axis=0)
         self._skew_sign = np.sign(np.nan_to_num(skew(x, axis=0)))
+        # A feature with one value over the whole fit window has a step ECDF:
+        # every other value would get the largest possible term. It carries no
+        # information about what is usual, so it is left out (term 0).
+        self._varies = self._sorted[0] < self._sorted[-1]
         return self
+
+    @property
+    def constant_features(self) -> list[str]:
+        """Features with a single value on the fit window; their term is always 0."""
+        return [f for f, v in zip(self.features, self._varies, strict=True) if not v]
 
     def _tails(self, rows: pd.DataFrame) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
         x = self._transform(rows)
@@ -138,10 +148,27 @@ class _EmpiricalTails(_Tabular):
         # The skewed tail of each feature: left for negative skew, right for positive.
         s = self._skew_sign
         u_skew = u_left * -1 * np.sign(s - 1) + u_right * np.sign(s + 1)
+        dead = ~self._varies
+        u_left[:, dead] = u_right[:, dead] = u_skew[:, dead] = 0.0
         return u_left, u_right, u_skew
 
-    def score(self, rows: pd.DataFrame) -> np.ndarray:
+    def contributions(self, rows: pd.DataFrame) -> np.ndarray:
+        """Per-feature terms, one column per feature; each row sums to its score."""
         raise NotImplementedError
+
+    def score(self, rows: pd.DataFrame) -> np.ndarray:
+        scores: np.ndarray = self.contributions(rows).sum(axis=1)
+        return scores
+
+    @property
+    def n_fit(self) -> int:
+        """Number of fit-window rows the CDFs were built from."""
+        return int(self._sorted.shape[0])
+
+    def tail_probabilities(self, rows: pd.DataFrame) -> tuple[np.ndarray, np.ndarray]:
+        """Share of fit-window values at or below / at or above each value (smoothed)."""
+        u_left, u_right, _ = self._tails(rows)
+        return np.exp(-u_left), np.exp(-u_right)
 
 
 class ECODRanking(_EmpiricalTails):
@@ -150,10 +177,10 @@ class ECODRanking(_EmpiricalTails):
     def __init__(self, features: Sequence[str], name: str = "ecod") -> None:
         super().__init__(features, name)
 
-    def score(self, rows: pd.DataFrame) -> np.ndarray:
+    def contributions(self, rows: pd.DataFrame) -> np.ndarray:
         u_left, u_right, u_skew = self._tails(rows)
-        scores: np.ndarray = np.maximum(u_skew, np.maximum(u_left, u_right)).sum(axis=1)
-        return scores
+        out: np.ndarray = np.maximum(u_skew, np.maximum(u_left, u_right))
+        return out
 
 
 class COPODRanking(_EmpiricalTails):
@@ -162,10 +189,10 @@ class COPODRanking(_EmpiricalTails):
     def __init__(self, features: Sequence[str], name: str = "copod") -> None:
         super().__init__(features, name)
 
-    def score(self, rows: pd.DataFrame) -> np.ndarray:
+    def contributions(self, rows: pd.DataFrame) -> np.ndarray:
         u_left, u_right, u_skew = self._tails(rows)
-        scores: np.ndarray = np.maximum(u_skew, (u_left + u_right) / 2).sum(axis=1)
-        return scores
+        out: np.ndarray = np.maximum(u_skew, (u_left + u_right) / 2)
+        return out
 
 
 class AutoencoderRanking(_Tabular):

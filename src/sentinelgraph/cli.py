@@ -319,8 +319,12 @@ def build_features(
 
 @app.command()
 def train() -> None:
-    """Fit the detectors on the training time window (Phase 6)."""
-    _planned("train", 6, "time-split detector training")
+    """Fit and save the detectors for serving (Phase 11).
+
+    Evaluation does not need it: `sentinelgraph detectors` fits every detector
+    on the fit window itself.
+    """
+    _planned("train", 11, "saving fitted detectors for the API")
 
 
 def _evaluation_command(
@@ -657,9 +661,55 @@ def attack_paths(
 
 
 @app.command()
-def explain() -> None:
-    """Explain individual alerts (Phase 7)."""
-    _planned("explain", 7, "alert explanations")
+def explain(
+    config: ConfigOption = None,
+    synthetic: SyntheticEvalOption = False,
+    parquet_dir: ParquetDirOption = None,
+    features_dir: FeaturesDirOption = None,
+    output_dir: Annotated[
+        Path | None, typer.Option(help="Results folder (default: <results_dir>/explain).")
+    ] = None,
+    user: Annotated[
+        str | None, typer.Option(help="Explain one user-day instead, e.g. U123@DOM1.")
+    ] = None,
+    day: Annotated[int | None, typer.Option(help="The day of --user.")] = None,
+    rebuild: RebuildGraphOption = False,
+    verbose: VerboseOption = False,
+    json_logs: JsonLogsOption = False,
+) -> None:
+    """Explain alerts: top reasons in plain language, global view, sanity checks (Phase 7).
+
+    Alerts are the top user-days of each validation and test day by ECOD. Writes
+    explanations.md (global view and checks), alerts.md, explanations.json,
+    alerts.json and feature_drivers.png. With --user and --day, prints the
+    explanation of that one user-day.
+    """
+    import tempfile
+
+    from sentinelgraph.explain.report import explain_one, run_explain
+
+    settings = _init(config, verbose, json_logs)
+    if (user is None) != (day is None):
+        typer.echo("--user and --day go together", err=True)
+        raise typer.Exit(code=2)
+    with tempfile.TemporaryDirectory() as tmp:
+        source, feats, _ = _graph_sources(settings, synthetic, tmp, parquet_dir, features_dir, None)
+        try:
+            if user is not None and day is not None:
+                e = explain_one(settings, source, feats, user, day)
+                typer.echo(f"{e.user}, day {e.day}: score {e.score:.1f}")
+                for i, r in enumerate(e.reasons, start=1):
+                    typer.echo(f"  {i}. {r.text}")
+                return
+            target = output_dir or settings.paths.results_dir / (
+                "explain_synthetic" if synthetic else "explain"
+            )
+            paths, _ = run_explain(settings, source, feats, target, rebuild, synthetic)
+        except (FileNotFoundError, ValueError) as exc:
+            typer.echo(f"{exc}", err=True)
+            raise typer.Exit(code=1) from exc
+        typer.echo(paths["summary_markdown"].read_text(encoding="utf-8"))
+        typer.echo("Wrote " + ", ".join(str(p) for p in paths.values()))
 
 
 @app.command()

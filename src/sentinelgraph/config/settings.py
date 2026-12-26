@@ -269,6 +269,17 @@ class DetectorsConfig(_Section):
     ensemble_min_members: int = Field(default=2, ge=2)
 
 
+class ExplainConfig(_Section):
+    """Phase 7 alert explanations."""
+
+    detector: Literal["ecod", "copod"] = "ecod"  # additive, so attributions are exact
+    top_reasons: int = Field(default=5, ge=1)
+    history_days: int = Field(default=30, ge=1)  # the user's own baseline: earlier days only
+    min_history_days: int = Field(default=3, ge=1)  # fewer: no "N times the user's median"
+    report_alerts: int = Field(default=20, ge=1)  # highest-scored alerts written out per split
+    deletion_draws: int = Field(default=5, ge=1)  # random-feature draws in the deletion check
+
+
 class TrackingConfig(_Section):
     """MLflow tracking; used only when the optional ``tracking`` extra is installed."""
 
@@ -304,6 +315,7 @@ class Settings(BaseSettings):
     link_model: LinkModelConfig = Field(default_factory=LinkModelConfig)
     detectors: DetectorsConfig = Field(default_factory=DetectorsConfig)
     tracking: TrackingConfig = Field(default_factory=TrackingConfig)
+    explain: ExplainConfig = Field(default_factory=ExplainConfig)
     logging: LoggingConfig = Field(default_factory=LoggingConfig)
 
     @classmethod
