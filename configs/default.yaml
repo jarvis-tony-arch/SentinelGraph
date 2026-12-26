@@ -1,0 +1,122 @@
+# SentinelGraph default configuration.
+# Every key mirrors a field in src/sentinelgraph/config/settings.py, where it is
+# validated. Any value can be overridden with an environment variable, e.g.
+#   SENTINELGRAPH_MODEL__CONTAMINATION=0.05
+# Relative paths resolve against the repository root.
+
+paths:
+  raw_dir: data/raw
+  processed_dir: data/processed
+  auth_file: data/raw/auth.txt.gz
+  redteam_file: data/raw/redteam.txt.gz
+  parquet_dir: data/parquet       # output of `sentinelgraph ingest`
+  results_dir: results            # reports and metrics
+  features_dir: data/features     # output of `sentinelgraph build-features`
+  graph_dir: data/graph           # output of `sentinelgraph build-graph`
+
+data:
+  nrows: null                     # null = read the whole file
+  include_machine_accounts: false # drop C123$ and ANONYMOUS LOGON accounts
+
+ingest:
+  block_size_mb: 8                # text per block (~120k LANL rows); peak memory ~65x this
+  compression: zstd
+  start_day: null                 # inclusive day range to keep; null = no limit
+  end_day: null
+  max_reject_samples: 1000        # rejected rows saved for inspection
+
+accounts:
+  user_pattern: "^U\\d+$"         # LANL human users look like U123
+  system_accounts: [SYSTEM, LOCAL SERVICE, NETWORK SERVICE]
+
+rules:
+  failed_login_threshold: 5
+  severity_thresholds:
+    CRITICAL: 20
+    HIGH: 10
+    MEDIUM: 5
+
+features:
+  risk_weights:                   # analyst-facing heuristic, not used by the model
+    failed_events: 5.0
+    failure_rate: 2.0
+    unique_source_computers: 3.0
+  bucket_seconds: 600             # burst window for failure bursts and burstiness
+  rare_host_max_users: 2          # a host is rare if at most this many users used it before
+  off_hours_min_share: 0.02       # hours below this share of a user's history are unusual
+  night_hours: 8                  # quietest hours of all earlier days count as night
+  weekend_days: [3, 4]            # day % 7; inferred from event volume (DATA_CARD.md)
+  z_std_floor: 1.0                # minimum std in z-scores against a user's own history
+
+model:
+  contamination: 0.02
+  n_estimators: 200
+  random_state: 42
+  features:
+    - total_events
+    - success_events
+    - failed_events
+    - failure_rate
+    - unique_source_computers
+    - unique_destination_computers
+    - unique_authentication_types
+    - unique_logon_types
+    - cross_user_events
+    - active_time_span
+
+evaluation:                       # Phase 3 harness; days are inclusive [first, last]
+  splits:
+    fit: [0, 7]
+    validate: [8, 14]
+    test: [15, 29]
+  population: users_only          # all_accounts | exclude_machine_anonymous | users_only
+  budgets: [10, 25, 50]           # alerts per day
+  seeds: [0, 1, 2, 3, 4]
+  bootstrap_samples: 1000         # resamples of users for confidence intervals
+  bootstrap_seed: 0
+  confidence: 0.95
+
+logging:
+  level: INFO
+  format: text                    # text | json
+
+graph:                            # Phase 5: graphs and the link-anomaly model
+  community_refresh_days: 7       # Louvain recomputed from earlier days every N days
+  louvain_resolution: 1.0
+  pagerank_damping: 0.85
+  hub_share: 0.01                 # top 1% of hosts by degree are hubs, not stepping stones
+  community_alpha: 1.0            # smoothing of the community term
+  path_edge_quantile: 0.9         # edge surprise threshold for attack paths (earlier days)
+  path_max_edges: 25              # hops drawn per attack path
+
+detectors:                        # Phase 6: detector suite and ensemble
+  lof_neighbors: 20
+  max_fit_rows: 20000             # LOF and autoencoder fit on a seeded sample of this size
+  autoencoder_hidden: [16, 4, 16] # bottleneck of 4
+  autoencoder_max_iter: 200
+  ensemble_weight_grid: [0.0, 1.0, 2.0]  # weights chosen on validation only
+  ensemble_min_members: 2
+
+explain:                          # Phase 7: alert explanations
+  detector: ecod                  # ecod or copod: additive, so contributions are exact
+  top_reasons: 5
+  history_days: 30                # the user's own baseline, from earlier days only
+  min_history_days: 3
+  report_alerts: 20               # highest-scored alerts written out per split
+  deletion_draws: 5               # random-feature draws in the deletion check
+
+tracking:                         # MLflow; only with `pip install -e .[tracking]`
+  enabled: true
+  uri: sqlite:///mlflow.db
+  experiment: sentinelgraph
+
+link_model:                       # Phase 5: learned link prediction (node2vec + logistic)
+  embedding_dim: 32
+  walks_per_node: 10
+  walk_length: 30
+  window: 5                       # skip-gram context window
+  p: 1.0                          # node2vec return parameter
+  q: 0.5                          # node2vec in-out parameter (< 1: walk outward)
+  epochs: 5
+  holdout_share: 0.2              # only for a one-day fit window
+  seed: 0

@@ -1,0 +1,12 @@
+{
+  "dataset": "redteam",
+  "source": "data/raw/redteam.txt.gz",
+  "source_bytes": 4846,
+  "output": "data/parquet/redteam.parquet",
+  "rows_written": 749,
+  "rows_rejected": 0,
+  "rejected_by_reason": {},
+  "runtime_seconds": 0.02,
+  "sentinelgraph_version": "0.3.0",
+  "git_commit": "bfebf6ecc22a49dfb4f449183592b0981d9c4985"
+}

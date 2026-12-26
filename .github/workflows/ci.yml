@@ -1,0 +1,62 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        python-version: ["3.12", "3.13"]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python-version }}
+          cache: pip
+          cache-dependency-path: requirements.lock
+      # Uses the same commands as a fresh clone: the Phase 1 acceptance test.
+      - name: Setup
+        run: make setup PYTHON=python
+      - name: Lint
+        run: make lint
+      - name: Type check
+        run: make typecheck
+      - name: Test
+        run: make test
+      - name: Smoke-run demo pipeline on synthetic data
+        run: .venv/bin/sentinelgraph run --synthetic --no-save
+      - name: Evaluation harness end to end on synthetic data
+        run: .venv/bin/sentinelgraph evaluate --synthetic
+      - name: Feature ablation end to end on synthetic data
+        run: .venv/bin/sentinelgraph ablate --synthetic
+      - name: Graph comparison and attack paths end to end on synthetic data
+        run: |
+          .venv/bin/sentinelgraph graph-evaluate --synthetic
+          .venv/bin/sentinelgraph attack-paths --synthetic
+          .venv/bin/sentinelgraph attack-paths --synthetic --model learned
+      - name: Detector suite end to end on synthetic data
+        run: .venv/bin/sentinelgraph detectors --synthetic --no-track
+      - name: Alert explanations and sanity checks on synthetic data
+        run: .venv/bin/sentinelgraph explain --synthetic
+      # The optional MLflow extra, on one Python version: install it from its
+      # own lock, then run its test and a tracked run.
+      - name: MLflow tracking (optional extra)
+        if: matrix.python-version == '3.12'
+        env:
+          MLFLOW_DISABLE_TELEMETRY: "true"
+        run: |
+          .venv/bin/python -m pip install -r requirements-tracking.lock
+          .venv/bin/python -m pip check
+          .venv/bin/python -m pytest tests/test_detectors.py -k mlflow --no-cov -q
+          .venv/bin/sentinelgraph detectors --synthetic --output-dir /tmp/detectors
+      - name: Upload coverage to Codecov
+        if: matrix.python-version == '3.12'
+        uses: codecov/codecov-action@v5
+        with:
+          files: coverage.xml
+          token: ${{ secrets.CODECOV_TOKEN }}
+          fail_ci_if_error: false

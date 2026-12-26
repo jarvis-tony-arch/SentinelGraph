@@ -1,0 +1,728 @@
+"""Command-line interface: ``sentinelgraph <command>``.
+
+Design choice: Typer builds the CLI from type hints, so options are validated
+and ``--help`` is generated for free. Every Makefile target calls one of these
+commands, which keeps everything usable on machines without ``make``
+(e.g. Windows).
+
+Commands for later phases already exist so the interface is stable, but they
+exit with code 2 and say which phase delivers them. They never pretend to work.
+"""
+
+from pathlib import Path
+from typing import Annotated
+
+import typer
+
+from sentinelgraph import __version__
+from sentinelgraph.config.settings import (
+    FIXTURES_DIR,
+    SYNTHETIC_AUTH_FILE,
+    SYNTHETIC_REDTEAM_FILE,
+    SYNTHETIC_SPLITS,
+    Settings,
+    load_settings,
+)
+from sentinelgraph.utils.logging_utils import get_logger, setup_logging
+
+logger = get_logger(__name__)
+
+app = typer.Typer(
+    name="sentinelgraph",
+    help="Graph-based insider-threat and lateral-movement detection on LANL auth logs.",
+    no_args_is_help=True,
+    add_completion=False,
+)
+
+ConfigOption = Annotated[
+    Path | None,
+    typer.Option("--config", "-c", help="YAML config file (default: configs/default.yaml)."),
+]
+VerboseOption = Annotated[bool, typer.Option("--verbose", "-v", help="Debug logging.")]
+JsonLogsOption = Annotated[bool, typer.Option("--json-logs", help="Log one JSON object per line.")]
+
+
+def _init(config: Path | None, verbose: bool, json_logs: bool) -> Settings:
+    settings = load_settings(config)
+    if verbose:
+        settings.logging.level = "DEBUG"
+    if json_logs:
+        settings.logging.format = "json"
+    setup_logging(settings.logging.level, settings.logging.format)
+    return settings
+
+
+def _version_callback(value: bool) -> None:
+    if value:
+        typer.echo(f"sentinelgraph {__version__}")
+        raise typer.Exit()
+
+
+@app.callback()
+def main(
+    version: Annotated[
+        bool,
+        typer.Option("--version", callback=_version_callback, is_eager=True, help="Show version."),
+    ] = False,
+) -> None:
+    """SentinelGraph command-line interface."""
+
+
+@app.command()
+def run(
+    config: ConfigOption = None,
+    synthetic: Annotated[
+        bool, typer.Option("--synthetic", help="Use the synthetic data in tests/fixtures/.")
+    ] = False,
+    auth_file: Annotated[Path | None, typer.Option(help="Authentication log.")] = None,
+    redteam_file: Annotated[Path | None, typer.Option(help="Red-team ground truth.")] = None,
+    output_dir: Annotated[Path | None, typer.Option(help="Where results are written.")] = None,
+    nrows: Annotated[int | None, typer.Option(min=1, help="Read only the first N events.")] = None,
+    contamination: Annotated[
+        float | None, typer.Option(min=0.0, max=0.5, help="Expected anomaly share.")
+    ] = None,
+    threshold: Annotated[
+        int | None, typer.Option(min=1, help="Failed logins needed to raise an alert.")
+    ] = None,
+    include_machine_accounts: Annotated[
+        bool, typer.Option(help="Keep computer ($) and anonymous accounts.")
+    ] = False,
+    no_eval: Annotated[bool, typer.Option("--no-eval", help="Skip red-team comparison.")] = False,
+    no_save: Annotated[bool, typer.Option("--no-save", help="Do not write output files.")] = False,
+    verbose: VerboseOption = False,
+    json_logs: JsonLogsOption = False,
+) -> None:
+    """Run the Phase 1 demo pipeline and print the security report.
+
+    The red-team comparison it prints is an in-sample sanity check, not a
+    held-out evaluation (that arrives with `evaluate` in Phase 3).
+    """
+    from sentinelgraph.ingest.readers import validate_file
+    from sentinelgraph.pipeline import run_pipeline
+
+    settings = _init(config, verbose, json_logs)
+    if synthetic:
+        settings.paths.auth_file = SYNTHETIC_AUTH_FILE
+        settings.paths.redteam_file = SYNTHETIC_REDTEAM_FILE
+    if auth_file is not None:
+        settings.paths.auth_file = auth_file
+    if redteam_file is not None:
+        settings.paths.redteam_file = redteam_file
+    if output_dir is not None:
+        settings.paths.processed_dir = output_dir
+    if nrows is not None:
+        settings.data.nrows = nrows
+    if contamination is not None:
+        settings.model.contamination = contamination
+    if threshold is not None:
+        settings.rules.failed_login_threshold = threshold
+    if include_machine_accounts:
+        settings.data.include_machine_accounts = True
+
+    if not validate_file(settings.paths.auth_file):
+        typer.echo(
+            f"Authentication log not found: {settings.paths.auth_file}\n"
+            "Download the LANL dataset (see data/README.md) or use --synthetic.",
+            err=True,
+        )
+        raise typer.Exit(code=1)
+
+    result = run_pipeline(settings, evaluate=not no_eval, save=not no_save)
+    typer.echo(result.report)
+
+
+@app.command("make-synthetic")
+def make_synthetic(
+    output_dir: Annotated[Path, typer.Option(help="Destination folder.")] = FIXTURES_DIR,
+    seed: Annotated[int, typer.Option(help="Random seed.")] = 7,
+) -> None:
+    """(Re)generate the deterministic synthetic dataset used by tests and CI."""
+    from sentinelgraph.synthetic import write_synthetic_dataset
+
+    auth_path, redteam_path, n_auth, n_redteam = write_synthetic_dataset(output_dir, seed)
+    typer.echo(f"Wrote {n_auth:,} auth events to {auth_path}")
+    typer.echo(f"Wrote {n_redteam:,} red-team events to {redteam_path}")
+
+
+def _planned(command: str, phase: int, what: str) -> None:
+    typer.echo(
+        f"`sentinelgraph {command}` is not implemented yet: {what} arrives in Phase {phase}."
+    )
+    raise typer.Exit(code=2)
+
+
+@app.command()
+def ingest(
+    config: ConfigOption = None,
+    synthetic: Annotated[
+        bool, typer.Option("--synthetic", help="Ingest the synthetic data in tests/fixtures/.")
+    ] = False,
+    auth_file: Annotated[Path | None, typer.Option(help="Authentication log.")] = None,
+    redteam_file: Annotated[Path | None, typer.Option(help="Red-team ground truth.")] = None,
+    output_dir: Annotated[
+        Path | None, typer.Option(help="Parquet output folder (default: paths.parquet_dir).")
+    ] = None,
+    start_day: Annotated[int | None, typer.Option(min=0, help="First day to keep.")] = None,
+    end_day: Annotated[int | None, typer.Option(min=0, help="Last day to keep.")] = None,
+    nrows: Annotated[int | None, typer.Option(min=1, help="Stop after N rows.")] = None,
+    skip_redteam: Annotated[
+        bool, typer.Option("--skip-redteam", help="Only ingest the auth log.")
+    ] = False,
+    overwrite: Annotated[
+        bool, typer.Option("--overwrite", help="Replace existing Parquet output.")
+    ] = False,
+    verbose: VerboseOption = False,
+    json_logs: JsonLogsOption = False,
+) -> None:
+    """Stream LANL logs into validated, day-partitioned Parquet.
+
+    Writes auth/day=<d>/ folders, redteam.parquet, JSON manifests with row
+    counts, rejects and runtime, and samples of rejected rows.
+    """
+    from sentinelgraph.ingest.chunked import ingest_auth, ingest_redteam
+
+    settings = _init(config, verbose, json_logs)
+    if synthetic:
+        settings.paths.auth_file = SYNTHETIC_AUTH_FILE
+        settings.paths.redteam_file = SYNTHETIC_REDTEAM_FILE
+    if auth_file is not None:
+        settings.paths.auth_file = auth_file
+    if redteam_file is not None:
+        settings.paths.redteam_file = redteam_file
+    if output_dir is not None:
+        settings.paths.parquet_dir = output_dir
+    if start_day is not None:
+        settings.ingest.start_day = start_day
+    if end_day is not None:
+        settings.ingest.end_day = end_day
+
+    out = settings.paths.parquet_dir
+    try:
+        manifest = ingest_auth(
+            settings.paths.auth_file, out, settings.ingest, settings.accounts, nrows, overwrite
+        )
+        typer.echo(
+            f"auth: {manifest['rows_written']:,} rows written, "
+            f"{manifest['rows_rejected']:,} rejected, {manifest['days']} days, "
+            f"{manifest['runtime_seconds']} s, peak memory {manifest['peak_rss_mb']} MB"
+        )
+        if not skip_redteam:
+            rt = ingest_redteam(settings.paths.redteam_file, out, settings.accounts, overwrite)
+            typer.echo(
+                f"redteam: {rt['rows_written']:,} rows written, {rt['rows_rejected']:,} rejected"
+            )
+    except (FileNotFoundError, FileExistsError) as exc:
+        typer.echo(f"{exc}", err=True)
+        if isinstance(exc, FileNotFoundError):
+            typer.echo(
+                "Download the LANL dataset (see data/README.md) or use --synthetic.", err=True
+            )
+        raise typer.Exit(code=1) from exc
+    typer.echo(f"Output: {out}")
+
+
+@app.command()
+def profile(
+    config: ConfigOption = None,
+    parquet_dir: Annotated[
+        Path | None, typer.Option(help="Ingested Parquet (default: paths.parquet_dir).")
+    ] = None,
+    output_dir: Annotated[
+        Path | None, typer.Option(help="Report folder (default: <results_dir>/data).")
+    ] = None,
+    verbose: VerboseOption = False,
+    json_logs: JsonLogsOption = False,
+) -> None:
+    """Profile ingested data and red-team labels (evidence for the data card)."""
+    from sentinelgraph.evaluation.data_profile import write_profile
+
+    settings = _init(config, verbose, json_logs)
+    source = parquet_dir or settings.paths.parquet_dir
+    target = output_dir or settings.paths.results_dir / "data"
+    try:
+        json_path, md_path, _ = write_profile(source, target)
+    except FileNotFoundError as exc:
+        typer.echo(f"{exc}", err=True)
+        raise typer.Exit(code=1) from exc
+    typer.echo(md_path.read_text(encoding="utf-8"))
+    typer.echo(f"Wrote {md_path} and {json_path}")
+
+
+@app.command()
+def splits(
+    config: ConfigOption = None,
+    split: Annotated[
+        list[str] | None,
+        typer.Option(
+            "--split",
+            help="name:first-last (inclusive days), repeatable, in time order. "
+            "Default: fit:0-7 validate:8-14 test:15-29.",
+        ),
+    ] = None,
+    parquet_dir: Annotated[
+        Path | None, typer.Option(help="Ingested Parquet (default: paths.parquet_dir).")
+    ] = None,
+    verbose: VerboseOption = False,
+    json_logs: JsonLogsOption = False,
+) -> None:
+    """Count auth events and red-team positives in candidate time splits."""
+    from sentinelgraph.evaluation import splits as split_summary
+
+    settings = _init(config, verbose, json_logs)
+    try:
+        parsed = split_summary.parse_splits(split or list(split_summary.PROPOSED_SPLITS))
+        rows = split_summary.summarize_splits(parquet_dir or settings.paths.parquet_dir, parsed)
+    except ValueError as exc:
+        typer.echo(f"{exc}", err=True)
+        raise typer.Exit(code=2) from exc
+    except FileNotFoundError as exc:
+        typer.echo(f"{exc}", err=True)
+        raise typer.Exit(code=1) from exc
+    typer.echo(split_summary.render_markdown(rows), nl=False)
+
+
+@app.command("build-features")
+def build_features(
+    config: ConfigOption = None,
+    parquet_dir: Annotated[
+        Path | None, typer.Option(help="Ingested Parquet (default: paths.parquet_dir).")
+    ] = None,
+    output_dir: Annotated[
+        Path | None, typer.Option(help="Feature folder (default: paths.features_dir).")
+    ] = None,
+    verbose: VerboseOption = False,
+    json_logs: JsonLogsOption = False,
+) -> None:
+    """Build per user-day features for the evaluation days (fit start to test end)."""
+    from sentinelgraph.features.daily import write_user_day_features
+
+    settings = _init(config, verbose, json_logs)
+    splits = settings.evaluation.splits
+    try:
+        path, manifest = write_user_day_features(
+            parquet_dir or settings.paths.parquet_dir,
+            output_dir or settings.paths.features_dir,
+            splits["fit"][0],
+            splits["test"][1],
+            settings.evaluation.population,
+            settings.features,
+        )
+    except (FileNotFoundError, ValueError) as exc:
+        typer.echo(f"{exc}", err=True)
+        raise typer.Exit(code=1) from exc
+    typer.echo(
+        f"{manifest['user_days']:,} user-days for {manifest['users']:,} users, days "
+        f"{manifest['first_day']}-{manifest['last_day']}, {manifest['runtime_seconds']} s, "
+        f"peak memory {manifest['peak_rss_mb']} MB -> {path}"
+    )
+
+
+@app.command()
+def train() -> None:
+    """Fit and save the detectors for serving (Phase 11).
+
+    Evaluation does not need it: `sentinelgraph detectors` fits every detector
+    on the fit window itself.
+    """
+    _planned("train", 11, "saving fitted detectors for the API")
+
+
+def _evaluation_command(
+    kind: str,
+    config: Path | None,
+    synthetic: bool,
+    parquet_dir: Path | None,
+    features_dir: Path | None,
+    output_dir: Path | None,
+    rebuild_features: bool,
+    verbose: bool,
+    json_logs: bool,
+) -> None:
+    """Shared body of `evaluate` and `ablate`: pick the data, run, print the report."""
+    import tempfile
+
+    if kind == "ablation":
+        from sentinelgraph.evaluation.ablation import run_ablation as runner
+    else:
+        from sentinelgraph.evaluation.run import run_evaluation as runner
+
+    settings = _init(config, verbose, json_logs)
+    with tempfile.TemporaryDirectory() as tmp:
+        if synthetic:
+            from sentinelgraph.ingest.chunked import ingest_auth, ingest_redteam
+
+            settings.evaluation.splits = dict(SYNTHETIC_SPLITS)
+            source = Path(tmp) / "parquet"
+            ingest_auth(SYNTHETIC_AUTH_FILE, source, settings.ingest, settings.accounts)
+            ingest_redteam(SYNTHETIC_REDTEAM_FILE, source, settings.accounts)
+            feats = Path(tmp) / "features"
+            target = output_dir or settings.paths.results_dir / f"{kind}_synthetic"
+        else:
+            source = parquet_dir or settings.paths.parquet_dir
+            feats = features_dir or settings.paths.features_dir
+            target = output_dir or settings.paths.results_dir / kind
+        try:
+            paths, _ = runner(settings, source, feats, target, rebuild_features)
+        except (FileNotFoundError, ValueError) as exc:
+            typer.echo(f"{exc}", err=True)
+            raise typer.Exit(code=1) from exc
+        typer.echo(paths["markdown"].read_text(encoding="utf-8"))
+        typer.echo("Wrote " + ", ".join(str(p) for p in paths.values()))
+
+
+SyntheticEvalOption = Annotated[
+    bool,
+    typer.Option(
+        "--synthetic",
+        help="Use the bundled synthetic data (days 0/1/2 as fit/validate/test).",
+    ),
+]
+ParquetDirOption = Annotated[
+    Path | None, typer.Option(help="Ingested Parquet (default: paths.parquet_dir).")
+]
+FeaturesDirOption = Annotated[
+    Path | None, typer.Option(help="User-day features (default: paths.features_dir).")
+]
+RebuildOption = Annotated[
+    bool, typer.Option("--rebuild-features", help="Rebuild features even if up to date.")
+]
+
+
+@app.command()
+def evaluate(
+    config: ConfigOption = None,
+    synthetic: SyntheticEvalOption = False,
+    parquet_dir: ParquetDirOption = None,
+    features_dir: FeaturesDirOption = None,
+    output_dir: Annotated[
+        Path | None, typer.Option(help="Results folder (default: <results_dir>/evaluation).")
+    ] = None,
+    rebuild_features: RebuildOption = False,
+    verbose: VerboseOption = False,
+    json_logs: JsonLogsOption = False,
+) -> None:
+    """Time-split evaluation of the baselines, with confidence intervals.
+
+    Builds the user-day features first if they are missing or stale. Writes
+    metrics.json, comparison.md and pr_curves.png.
+    """
+    _evaluation_command(
+        "evaluation",
+        config,
+        synthetic,
+        parquet_dir,
+        features_dir,
+        output_dir,
+        rebuild_features,
+        verbose,
+        json_logs,
+    )
+
+
+@app.command()
+def ablate(
+    config: ConfigOption = None,
+    synthetic: SyntheticEvalOption = False,
+    parquet_dir: ParquetDirOption = None,
+    features_dir: FeaturesDirOption = None,
+    output_dir: Annotated[
+        Path | None, typer.Option(help="Results folder (default: <results_dir>/ablation).")
+    ] = None,
+    rebuild_features: RebuildOption = False,
+    verbose: VerboseOption = False,
+    json_logs: JsonLogsOption = False,
+) -> None:
+    """Feature-family ablation: PR-AUC change as each family is added.
+
+    Same splits and features as `evaluate`. Writes metrics.json, ablation.md
+    and ablation.png.
+    """
+    _evaluation_command(
+        "ablation",
+        config,
+        synthetic,
+        parquet_dir,
+        features_dir,
+        output_dir,
+        rebuild_features,
+        verbose,
+        json_logs,
+    )
+
+
+GraphDirOption = Annotated[
+    Path | None, typer.Option(help="Graph tables (default: paths.graph_dir).")
+]
+RebuildGraphOption = Annotated[
+    bool, typer.Option("--rebuild", help="Rebuild features and graph tables even if up to date.")
+]
+
+
+def _graph_sources(
+    settings: Settings,
+    synthetic: bool,
+    tmp: str,
+    parquet_dir: Path | None,
+    features_dir: Path | None,
+    graph_dir: Path | None,
+) -> tuple[Path, Path, Path]:
+    """Input folders, or the synthetic fixture ingested into ``tmp``."""
+    if synthetic:
+        from sentinelgraph.ingest.chunked import ingest_auth, ingest_redteam
+
+        settings.evaluation.splits = dict(SYNTHETIC_SPLITS)
+        source = Path(tmp) / "parquet"
+        ingest_auth(SYNTHETIC_AUTH_FILE, source, settings.ingest, settings.accounts)
+        ingest_redteam(SYNTHETIC_REDTEAM_FILE, source, settings.accounts)
+        return source, Path(tmp) / "features", Path(tmp) / "graph"
+    return (
+        parquet_dir or settings.paths.parquet_dir,
+        features_dir or settings.paths.features_dir,
+        graph_dir or settings.paths.graph_dir,
+    )
+
+
+@app.command("build-graph")
+def build_graph(
+    config: ConfigOption = None,
+    parquet_dir: ParquetDirOption = None,
+    graph_dir: GraphDirOption = None,
+    verbose: VerboseOption = False,
+    json_logs: JsonLogsOption = False,
+) -> None:
+    """Build the authentication graphs, graph features and the learned link model.
+
+    Covers the evaluation days (fit to test). Each day is scored against the
+    graphs of earlier days only; the node2vec link model is fitted on the fit
+    window. Writes to paths.graph_dir.
+    """
+    from sentinelgraph.graph.build import write_graph_tables
+    from sentinelgraph.graph.learned import write_learned_tables
+
+    settings = _init(config, verbose, json_logs)
+    splits = settings.evaluation.splits
+    target = graph_dir or settings.paths.graph_dir
+    try:
+        path, manifest = write_graph_tables(
+            parquet_dir or settings.paths.parquet_dir,
+            target,
+            splits["fit"][0],
+            splits["test"][1],
+            settings.evaluation.population,
+            settings.graph,
+        )
+        _, learned = write_learned_tables(target, splits["fit"], settings.link_model)
+    except (FileNotFoundError, ValueError) as exc:
+        typer.echo(f"{exc}", err=True)
+        raise typer.Exit(code=1) from exc
+    typer.echo(
+        f"Wrote {path.parent}: {manifest['edges']:,} edges, {manifest['user_days']:,} user-days, "
+        f"{manifest['scored_new_edges']:,} scored new edges in {manifest['runtime_seconds']} s; "
+        f"learned link model on days {splits['fit'][0]}-{splits['fit'][1]}, "
+        f"{learned['scored_edges']:,} edges scored in {learned['runtime_seconds']} s"
+    )
+
+
+@app.command("graph-evaluate")
+def graph_evaluate(
+    config: ConfigOption = None,
+    synthetic: SyntheticEvalOption = False,
+    parquet_dir: ParquetDirOption = None,
+    features_dir: FeaturesDirOption = None,
+    graph_dir: GraphDirOption = None,
+    output_dir: Annotated[
+        Path | None, typer.Option(help="Results folder (default: <results_dir>/graph).")
+    ] = None,
+    rebuild: RebuildGraphOption = False,
+    verbose: VerboseOption = False,
+    json_logs: JsonLogsOption = False,
+) -> None:
+    """Graph-based against tabular detection and their ensembles, same harness.
+
+    Builds features and graph tables first if they are missing or stale.
+    Writes metrics.json, summary.json, comparison.md and pr_curves.png.
+    """
+    import tempfile
+
+    from sentinelgraph.evaluation.graph_compare import run_graph_evaluation
+
+    settings = _init(config, verbose, json_logs)
+    with tempfile.TemporaryDirectory() as tmp:
+        source, feats, graph = _graph_sources(
+            settings, synthetic, tmp, parquet_dir, features_dir, graph_dir
+        )
+        name = "graph_synthetic" if synthetic else "graph"
+        target = output_dir or settings.paths.results_dir / name
+        try:
+            paths, _ = run_graph_evaluation(settings, source, feats, graph, target, rebuild)
+        except (FileNotFoundError, ValueError) as exc:
+            typer.echo(f"{exc}", err=True)
+            raise typer.Exit(code=1) from exc
+        typer.echo(paths["markdown"].read_text(encoding="utf-8"))
+        typer.echo("Wrote " + ", ".join(str(p) for p in paths.values()))
+
+
+@app.command("detectors")
+def detectors(
+    config: ConfigOption = None,
+    synthetic: SyntheticEvalOption = False,
+    parquet_dir: ParquetDirOption = None,
+    features_dir: FeaturesDirOption = None,
+    graph_dir: GraphDirOption = None,
+    output_dir: Annotated[
+        Path | None, typer.Option(help="Results folder (default: <results_dir>/detectors).")
+    ] = None,
+    rebuild: RebuildGraphOption = False,
+    track: Annotated[
+        bool, typer.Option(help="Log the run to MLflow, if the tracking extra is installed.")
+    ] = True,
+    verbose: VerboseOption = False,
+    json_logs: JsonLogsOption = False,
+) -> None:
+    """Phase 6 detector suite: IF, LOF, ECOD, COPOD, autoencoder, link score, ensembles.
+
+    Ensemble weights are chosen on the validation window; the final table is on
+    the test window. Writes metrics.json, summary.json, comparison.md and
+    pr_curves.png, and logs the run to MLflow when it is installed.
+    """
+    import tempfile
+
+    from sentinelgraph.evaluation.detector_suite import run_detector_suite
+    from sentinelgraph.evaluation.tracking import log_run
+
+    settings = _init(config, verbose, json_logs)
+    with tempfile.TemporaryDirectory() as tmp:
+        source, feats, graph = _graph_sources(
+            settings, synthetic, tmp, parquet_dir, features_dir, graph_dir
+        )
+        name = "detectors_synthetic" if synthetic else "detectors"
+        target = output_dir or settings.paths.results_dir / name
+        try:
+            paths, results = run_detector_suite(settings, source, feats, graph, target, rebuild)
+        except (FileNotFoundError, ValueError) as exc:
+            typer.echo(f"{exc}", err=True)
+            raise typer.Exit(code=1) from exc
+        typer.echo(paths["markdown"].read_text(encoding="utf-8"))
+        typer.echo("Wrote " + ", ".join(str(p) for p in paths.values()))
+        if track:
+            params = {
+                "synthetic": synthetic,
+                "evaluation": settings.evaluation.model_dump(mode="json"),
+                "detectors": settings.detectors.model_dump(mode="json"),
+                "ensemble_weights": results["ensemble_selection"]["weights"],
+            }
+            run_id = log_run(settings.tracking, name, results, params, paths)
+            if run_id:
+                typer.echo(f"MLflow run {run_id} ({settings.tracking.uri})")
+
+
+@app.command("attack-paths")
+def attack_paths(
+    config: ConfigOption = None,
+    synthetic: SyntheticEvalOption = False,
+    parquet_dir: ParquetDirOption = None,
+    graph_dir: GraphDirOption = None,
+    output_dir: Annotated[
+        Path | None, typer.Option(help="Results folder (default: <results_dir>/graph).")
+    ] = None,
+    split: Annotated[str, typer.Option(help="Split to report: validate or test.")] = "test",
+    top: Annotated[int, typer.Option(min=1, help="Most suspicious flagged users to draw.")] = 10,
+    model: Annotated[
+        str,
+        typer.Option(help="link: explainable score, new edges only; learned: node2vec model."),
+    ] = "link",
+    rebuild: RebuildGraphOption = False,
+    verbose: VerboseOption = False,
+    json_logs: JsonLogsOption = False,
+) -> None:
+    """Reconstruct and draw attack paths for users flagged by a graph link model.
+
+    Draws the top flagged users and every flagged red-team user, and checks
+    each path against the red-team events. Writes attack_paths.md,
+    attack_paths.json and one PNG per user (with a _learned suffix for
+    --model learned).
+    """
+    import tempfile
+
+    from sentinelgraph.graph.report import run_attack_paths
+
+    settings = _init(config, verbose, json_logs)
+    with tempfile.TemporaryDirectory() as tmp:
+        source, _, graph = _graph_sources(settings, synthetic, tmp, parquet_dir, None, graph_dir)
+        name = "graph_synthetic" if synthetic else "graph"
+        target = output_dir or settings.paths.results_dir / name
+        try:
+            paths, _ = run_attack_paths(settings, source, graph, target, split, top, rebuild, model)
+        except (FileNotFoundError, ValueError) as exc:
+            typer.echo(f"{exc}", err=True)
+            raise typer.Exit(code=1) from exc
+        typer.echo(paths["markdown"].read_text(encoding="utf-8"))
+        typer.echo("Wrote " + ", ".join(str(p) for p in paths.values()))
+
+
+@app.command()
+def explain(
+    config: ConfigOption = None,
+    synthetic: SyntheticEvalOption = False,
+    parquet_dir: ParquetDirOption = None,
+    features_dir: FeaturesDirOption = None,
+    output_dir: Annotated[
+        Path | None, typer.Option(help="Results folder (default: <results_dir>/explain).")
+    ] = None,
+    user: Annotated[
+        str | None, typer.Option(help="Explain one user-day instead, e.g. U123@DOM1.")
+    ] = None,
+    day: Annotated[int | None, typer.Option(help="The day of --user.")] = None,
+    rebuild: RebuildGraphOption = False,
+    verbose: VerboseOption = False,
+    json_logs: JsonLogsOption = False,
+) -> None:
+    """Explain alerts: top reasons in plain language, global view, sanity checks (Phase 7).
+
+    Alerts are the top user-days of each validation and test day by ECOD. Writes
+    explanations.md (global view and checks), alerts.md, explanations.json,
+    alerts.json and feature_drivers.png. With --user and --day, prints the
+    explanation of that one user-day.
+    """
+    import tempfile
+
+    from sentinelgraph.explain.report import explain_one, run_explain
+
+    settings = _init(config, verbose, json_logs)
+    if (user is None) != (day is None):
+        typer.echo("--user and --day go together", err=True)
+        raise typer.Exit(code=2)
+    with tempfile.TemporaryDirectory() as tmp:
+        source, feats, _ = _graph_sources(settings, synthetic, tmp, parquet_dir, features_dir, None)
+        try:
+            if user is not None and day is not None:
+                e = explain_one(settings, source, feats, user, day)
+                typer.echo(f"{e.user}, day {e.day}: score {e.score:.1f}")
+                for i, r in enumerate(e.reasons, start=1):
+                    typer.echo(f"  {i}. {r.text}")
+                return
+            target = output_dir or settings.paths.results_dir / (
+                "explain_synthetic" if synthetic else "explain"
+            )
+            paths, _ = run_explain(settings, source, feats, target, rebuild, synthetic)
+        except (FileNotFoundError, ValueError) as exc:
+            typer.echo(f"{exc}", err=True)
+            raise typer.Exit(code=1) from exc
+        typer.echo(paths["summary_markdown"].read_text(encoding="utf-8"))
+        typer.echo("Wrote " + ", ".join(str(p) for p in paths.values()))
+
+
+@app.command()
+def stream() -> None:
+    """Replay events through the streaming scorer (Phase 10)."""
+    _planned("stream", 10, "streaming detection")
+
+
+@app.command()
+def serve() -> None:
+    """Start the API service (Phase 11)."""
+    _planned("serve", 11, "the FastAPI service")
+
+
+if __name__ == "__main__":
+    app()

@@ -1,0 +1,125 @@
+# SentinelGraph developer commands.
+# Every pipeline target is a thin wrapper around the `sentinelgraph` CLI, so
+# without `make` (e.g. on Windows) you can run the same command directly.
+
+PYTHON ?= python3
+VENV   ?= .venv
+ifeq ($(OS),Windows_NT)
+  BIN := $(VENV)/Scripts
+else
+  BIN := $(VENV)/bin
+endif
+CLI := $(BIN)/sentinelgraph
+
+.DEFAULT_GOAL := help
+.PHONY: help setup lock lint format typecheck test check run-synthetic synthetic \
+        ingest ingest-synthetic profile features train evaluate evaluate-synthetic \
+        ablate ablate-synthetic graph graph-evaluate graph-synthetic attack-paths \
+        attack-paths-learned detectors detectors-synthetic setup-tracking explain explain-synthetic \
+        serve dashboard clean
+
+help:  ## List targets
+	@grep -E '^[a-zA-Z_-]+:.*?## ' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*?## "}; {printf "  %-15s %s\n", $$1, $$2}'
+
+setup:  ## Create .venv and install pinned dependencies + git hooks
+	$(PYTHON) -m venv $(VENV)
+	$(BIN)/python -m pip install --upgrade pip
+	$(BIN)/python -m pip install -r requirements.lock
+	$(BIN)/python -m pip install --no-deps -e .
+	@if [ -d .git ]; then $(BIN)/pre-commit install; fi
+
+setup-tracking: setup  ## As setup, plus the optional MLflow tracking extra
+	$(BIN)/python -m pip install -r requirements-tracking.lock
+
+lock:  ## Re-pin all dependencies into requirements.lock and requirements-tracking.lock (needs uv)
+	uv pip compile pyproject.toml --extra dev --universal --python-version 3.12 -o requirements.lock
+	uv pip compile pyproject.toml --extra dev --extra tracking --universal --python-version 3.12 \
+		-o requirements-tracking.lock
+
+lint:  ## Ruff lint + format check
+	$(BIN)/ruff check .
+	$(BIN)/ruff format --check .
+
+format:  ## Auto-fix lint issues and format
+	$(BIN)/ruff check --fix .
+	$(BIN)/ruff format .
+
+typecheck:  ## mypy (strict) on src/sentinelgraph
+	$(BIN)/mypy
+
+test:  ## Tests with coverage (fails under 80%)
+	$(BIN)/pytest --cov --cov-report=term --cov-report=xml --cov-fail-under=80
+
+check: lint typecheck test  ## Everything CI runs
+
+run-synthetic:  ## Demo pipeline on the synthetic fixture
+	$(CLI) run --synthetic
+
+synthetic:  ## Regenerate the synthetic fixture
+	$(CLI) make-synthetic
+
+ingest:  ## LANL logs in data/raw -> day-partitioned Parquet in data/parquet
+	$(CLI) ingest
+
+ingest-synthetic:  ## Ingest the synthetic fixture instead (no LANL data needed)
+	$(CLI) ingest --synthetic --overwrite
+
+profile:  ## Data profile of ingested data -> results/data/
+	$(CLI) profile
+
+features:  ## Build user-day features for the evaluation days -> data/features/
+	$(CLI) build-features
+
+train:  ## Phase 11 (saved detectors for the API)
+	$(CLI) train
+
+evaluate:  ## Baseline comparison on held-out days -> results/evaluation/
+	$(CLI) evaluate
+
+evaluate-synthetic:  ## The same harness on the synthetic fixture (no LANL data needed)
+	$(CLI) evaluate --synthetic
+
+ablate:  ## Feature-family ablation on held-out days -> results/ablation/
+	$(CLI) ablate
+
+ablate-synthetic:  ## The same ablation on the synthetic fixture
+	$(CLI) ablate --synthetic
+
+graph:  ## Build graphs, graph features and the learned link model -> data/graph/
+	$(CLI) build-graph
+
+graph-evaluate:  ## Graph vs tabular detection and ensembles -> results/graph/
+	$(CLI) graph-evaluate
+
+attack-paths:  ## Attack paths for users flagged by the graph detector -> results/graph/
+	$(CLI) attack-paths
+
+attack-paths-learned:  ## The same, flagged and drawn with the learned link model
+	$(CLI) attack-paths --model learned
+
+detectors:  ## Phase 6 detector suite + validation-weighted ensemble; logs to MLflow if installed
+	$(CLI) detectors
+
+detectors-synthetic:  ## The detector suite on the synthetic fixture
+	$(CLI) detectors --synthetic
+
+explain:  ## Phase 7: explained alerts, global view and sanity checks
+	$(CLI) explain
+
+explain-synthetic:  ## The same on the synthetic fixture (with the planted-attacker check)
+	$(CLI) explain --synthetic
+
+graph-synthetic:  ## Graph comparison and attack paths on the synthetic fixture
+	$(CLI) graph-evaluate --synthetic
+	$(CLI) attack-paths --synthetic
+	$(CLI) attack-paths --synthetic --model learned
+
+serve:  ## Phase 11
+	$(CLI) serve
+
+dashboard:  ## Phase 11
+	@echo "The Streamlit dashboard arrives in Phase 11." && exit 2
+
+clean:  ## Remove caches and build artefacts (keeps .venv and data)
+	rm -rf .pytest_cache .ruff_cache .mypy_cache .coverage coverage.xml htmlcov build dist src/*.egg-info
+	find . -name __pycache__ -type d -prune -not -path './$(VENV)/*' -exec rm -rf {} +
