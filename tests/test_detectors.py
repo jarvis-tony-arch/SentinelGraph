@@ -218,6 +218,10 @@ def test_detector_suite_end_to_end(ingested, tmp_path):
     table = results["final_test_table"]
     assert [r["method"] for r in table] == METHODS
     assert all("ci" in r["pr_auc"] for r in table)
+    by_name = {r["method"]: r for r in table}
+    assert by_name[detector_suite.REFERENCE]["vs_reference"] is None
+    assert by_name[detector_suite.BAR]["vs_bar"] is None
+    assert by_name["ecod"]["vs_bar"]["baseline"] == detector_suite.BAR
     summary = json.loads(paths["summary"].read_text())
     assert summary["run"]["git_commit"] == results["run"]["git_commit"]
     text = paths["markdown"].read_text()

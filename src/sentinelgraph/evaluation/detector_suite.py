@@ -80,6 +80,8 @@ POOL = [*SPEC_DETECTORS, "tabular_best_feature"]
 ENSEMBLES = ["ensemble_equal", "ensemble_validated"]
 METHODS = ["random", *POOL, *ENSEMBLES]
 REFERENCE = "isolation_forest"
+# The strongest single feature so far: the bar a model has to clear.
+BAR = "tabular_best_feature"
 PLOT_METHODS = ["isolation_forest", "lof", "ecod", "autoencoder", "tabular_best_feature"]
 PLOT_METHODS += ["ensemble_validated"]
 
@@ -193,7 +195,7 @@ def _delta(d: dict[str, Any]) -> str:
 
 
 def final_table(run: EvaluationRun, confidence: float) -> list[dict[str, Any]]:
-    """Test-window results of every method with its paired difference to the reference."""
+    """Test-window results of every method, paired against the reference and the bar."""
     rows = []
     for name in METHODS:
         test = run.results["methods"][name]["test"]
@@ -202,6 +204,7 @@ def final_table(run: EvaluationRun, confidence: float) -> list[dict[str, Any]]:
             if name == REFERENCE
             else paired_difference(run, "test", name, REFERENCE, confidence)
         )
+        bar = None if name == BAR else paired_difference(run, "test", name, BAR, confidence)
         rows.append(
             {
                 "method": name,
@@ -210,6 +213,7 @@ def final_table(run: EvaluationRun, confidence: float) -> list[dict[str, Any]]:
                 "recall_at_50": test["recall_at_50"]["mean"],
                 "users_caught_at_50": test["users_caught_at_50"]["mean"],
                 "vs_reference": diff,
+                "vs_bar": bar,
                 "validate_pr_auc": run.results["methods"][name]["validate"]["pr_auc"]["mean"],
             }
         )
@@ -246,23 +250,25 @@ def render_suite_markdown(results: dict[str, Any]) -> str:
         "",
         "## Final results on the test window",
         "",
-        f"Every method, including those that did not help. Paired PR-AUC difference against "
-        f"`{REFERENCE}` with a 95% cluster-bootstrap interval; methods are in report order, "
-        "not sorted by the test result.",
+        "Every method, including those that did not help, in report order (not sorted by the "
+        f"test result). Paired PR-AUC differences against `{REFERENCE}` (the Phase 4 model) "
+        f"and against `{BAR}` (distinct source computers, the one-line heuristic to beat), "
+        "with 95% cluster-bootstrap intervals.",
         "",
-        f"| Method | Test PR-AUC [95% CI] | ROC-AUC | R@50 | Users caught @50 | minus "
-        f"{REFERENCE} | Validate PR-AUC |",
-        "| --- | ---: | ---: | ---: | ---: | --- | ---: |",
+        f"| Method | Test PR-AUC [95% CI] | ROC-AUC | R@50 | Users caught @50 | minus {REFERENCE} "
+        f"| minus {BAR} | Validate PR-AUC |",
+        "| --- | ---: | ---: | ---: | ---: | --- | --- | ---: |",
     ]
     n_users = results["data"]["test"]["positive_users"]
     for row in results["final_test_table"]:
         pr = row["pr_auc"]
         ci = f" [{pr['ci'][0]:.4f}, {pr['ci'][1]:.4f}]" if "ci" in pr else ""
-        diff = "reference" if row["vs_reference"] is None else _delta(row["vs_reference"])
+        diff = "-" if row["vs_reference"] is None else _delta(row["vs_reference"])
+        bar = "-" if row["vs_bar"] is None else _delta(row["vs_bar"])
         lines.append(
             f"| {row['method']} | {pr['mean']:.4f}{ci} | {row['roc_auc']:.3f} "
             f"| {row['recall_at_50']:.3f} | {row['users_caught_at_50']:.1f} of {n_users} "
-            f"| {diff} | {row['validate_pr_auc']:.4f} |"
+            f"| {diff} | {bar} | {row['validate_pr_auc']:.4f} |"
         )
     lines.append("")
     return "\n".join(lines)
@@ -350,6 +356,7 @@ def run_detector_suite(
 
 
 __all__ = [
+    "BAR",
     "ENSEMBLES",
     "EVAL_SPLITS",
     "METHODS",

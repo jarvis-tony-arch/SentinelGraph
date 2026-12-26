@@ -3,7 +3,7 @@
 MLflow is an optional extra (``pip install -e .[tracking]``). When it is not
 installed, or tracking is turned off in the config, nothing is logged and the
 run is unaffected: every number is still in the results folder. MLflow's
-usage telemetry is switched off before it is imported.
+usage telemetry (and its console hints) are switched off before it is imported.
 
 A tracked run logs:
 
@@ -75,6 +75,7 @@ def log_run(
         return None
     os.environ.setdefault("MLFLOW_DISABLE_TELEMETRY", "true")
     os.environ.setdefault("DO_NOT_TRACK", "true")
+    os.environ.setdefault("MLFLOW_DISABLE_AGENT_HINT", "1")
     import mlflow
 
     mlflow.set_tracking_uri(cfg.uri)
