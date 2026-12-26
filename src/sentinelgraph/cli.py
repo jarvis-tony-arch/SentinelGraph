@@ -558,6 +558,60 @@ def graph_evaluate(
         typer.echo("Wrote " + ", ".join(str(p) for p in paths.values()))
 
 
+@app.command("detectors")
+def detectors(
+    config: ConfigOption = None,
+    synthetic: SyntheticEvalOption = False,
+    parquet_dir: ParquetDirOption = None,
+    features_dir: FeaturesDirOption = None,
+    graph_dir: GraphDirOption = None,
+    output_dir: Annotated[
+        Path | None, typer.Option(help="Results folder (default: <results_dir>/detectors).")
+    ] = None,
+    rebuild: RebuildGraphOption = False,
+    track: Annotated[
+        bool, typer.Option(help="Log the run to MLflow, if the tracking extra is installed.")
+    ] = True,
+    verbose: VerboseOption = False,
+    json_logs: JsonLogsOption = False,
+) -> None:
+    """Phase 6 detector suite: IF, LOF, ECOD, COPOD, autoencoder, link score, ensembles.
+
+    Ensemble weights are chosen on the validation window; the final table is on
+    the test window. Writes metrics.json, summary.json, comparison.md and
+    pr_curves.png, and logs the run to MLflow when it is installed.
+    """
+    import tempfile
+
+    from sentinelgraph.evaluation.detector_suite import run_detector_suite
+    from sentinelgraph.evaluation.tracking import log_run
+
+    settings = _init(config, verbose, json_logs)
+    with tempfile.TemporaryDirectory() as tmp:
+        source, feats, graph = _graph_sources(
+            settings, synthetic, tmp, parquet_dir, features_dir, graph_dir
+        )
+        name = "detectors_synthetic" if synthetic else "detectors"
+        target = output_dir or settings.paths.results_dir / name
+        try:
+            paths, results = run_detector_suite(settings, source, feats, graph, target, rebuild)
+        except (FileNotFoundError, ValueError) as exc:
+            typer.echo(f"{exc}", err=True)
+            raise typer.Exit(code=1) from exc
+        typer.echo(paths["markdown"].read_text(encoding="utf-8"))
+        typer.echo("Wrote " + ", ".join(str(p) for p in paths.values()))
+        if track:
+            params = {
+                "synthetic": synthetic,
+                "evaluation": settings.evaluation.model_dump(mode="json"),
+                "detectors": settings.detectors.model_dump(mode="json"),
+                "ensemble_weights": results["ensemble_selection"]["weights"],
+            }
+            run_id = log_run(settings.tracking, name, results, params, paths)
+            if run_id:
+                typer.echo(f"MLflow run {run_id} ({settings.tracking.uri})")
+
+
 @app.command("attack-paths")
 def attack_paths(
     config: ConfigOption = None,

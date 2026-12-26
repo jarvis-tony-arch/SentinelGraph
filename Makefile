@@ -15,7 +15,7 @@ CLI := $(BIN)/sentinelgraph
 .PHONY: help setup lock lint format typecheck test check run-synthetic synthetic \
         ingest ingest-synthetic profile features train evaluate evaluate-synthetic \
         ablate ablate-synthetic graph graph-evaluate graph-synthetic attack-paths \
-        attack-paths-learned \
+        attack-paths-learned detectors detectors-synthetic setup-tracking \
         serve dashboard clean
 
 help:  ## List targets
@@ -28,8 +28,13 @@ setup:  ## Create .venv and install pinned dependencies + git hooks
 	$(BIN)/python -m pip install --no-deps -e .
 	@if [ -d .git ]; then $(BIN)/pre-commit install; fi
 
-lock:  ## Re-pin all dependencies into requirements.lock (needs uv)
+setup-tracking: setup  ## As setup, plus the optional MLflow tracking extra
+	$(BIN)/python -m pip install -r requirements-tracking.lock
+
+lock:  ## Re-pin all dependencies into requirements.lock and requirements-tracking.lock (needs uv)
 	uv pip compile pyproject.toml --extra dev --universal --python-version 3.12 -o requirements.lock
+	uv pip compile pyproject.toml --extra dev --extra tracking --universal --python-version 3.12 \
+		-o requirements-tracking.lock
 
 lint:  ## Ruff lint + format check
 	$(BIN)/ruff check .
@@ -91,6 +96,12 @@ attack-paths:  ## Attack paths for users flagged by the graph detector -> result
 
 attack-paths-learned:  ## The same, flagged and drawn with the learned link model
 	$(CLI) attack-paths --model learned
+
+detectors:  ## Phase 6 detector suite + validation-weighted ensemble; logs to MLflow if installed
+	$(CLI) detectors
+
+detectors-synthetic:  ## The detector suite on the synthetic fixture
+	$(CLI) detectors --synthetic
 
 graph-synthetic:  ## Graph comparison and attack paths on the synthetic fixture
 	$(CLI) graph-evaluate --synthetic

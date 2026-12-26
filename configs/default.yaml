@@ -89,6 +89,19 @@ graph:                            # Phase 5: graphs and the link-anomaly model
   path_edge_quantile: 0.9         # edge surprise threshold for attack paths (earlier days)
   path_max_edges: 25              # hops drawn per attack path
 
+detectors:                        # Phase 6: detector suite and ensemble
+  lof_neighbors: 20
+  max_fit_rows: 20000             # LOF and autoencoder fit on a seeded sample of this size
+  autoencoder_hidden: [16, 4, 16] # bottleneck of 4
+  autoencoder_max_iter: 200
+  ensemble_weight_grid: [0.0, 1.0, 2.0]  # weights chosen on validation only
+  ensemble_min_members: 2
+
+tracking:                         # MLflow; only with `pip install -e .[tracking]`
+  enabled: true
+  uri: sqlite:///mlflow.db
+  experiment: sentinelgraph
+
 link_model:                       # Phase 5: learned link prediction (node2vec + logistic)
   embedding_dim: 32
   walks_per_node: 10

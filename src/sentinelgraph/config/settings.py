@@ -254,6 +254,29 @@ class EvaluationConfig(_Section):
         return self
 
 
+class DetectorsConfig(_Section):
+    """Phase 6 detector suite and its validation-weighted ensemble."""
+
+    lof_neighbors: int = Field(default=20, ge=1)
+    # LOF and the autoencoder fit on at most this many fit-window rows (a
+    # seeded sample); LOF's neighbour search grows with it.
+    max_fit_rows: int = Field(default=20000, ge=100)
+    autoencoder_hidden: list[int] = Field(default_factory=lambda: [16, 4, 16])
+    autoencoder_max_iter: int = Field(default=200, ge=1)
+    # Ensemble weights: each member's weight comes from this grid, chosen by
+    # mean validation PR-AUC over seeds. At least ``ensemble_min_members`` > 0.
+    ensemble_weight_grid: list[float] = Field(default_factory=lambda: [0.0, 1.0, 2.0])
+    ensemble_min_members: int = Field(default=2, ge=2)
+
+
+class TrackingConfig(_Section):
+    """MLflow tracking; used only when the optional ``tracking`` extra is installed."""
+
+    enabled: bool = True
+    uri: str = "sqlite:///mlflow.db"
+    experiment: str = "sentinelgraph"
+
+
 class LoggingConfig(_Section):
     level: Literal["DEBUG", "INFO", "WARNING", "ERROR"] = "INFO"
     format: Literal["text", "json"] = "text"
@@ -279,6 +302,8 @@ class Settings(BaseSettings):
     evaluation: EvaluationConfig = Field(default_factory=EvaluationConfig)
     graph: GraphConfig = Field(default_factory=GraphConfig)
     link_model: LinkModelConfig = Field(default_factory=LinkModelConfig)
+    detectors: DetectorsConfig = Field(default_factory=DetectorsConfig)
+    tracking: TrackingConfig = Field(default_factory=TrackingConfig)
     logging: LoggingConfig = Field(default_factory=LoggingConfig)
 
     @classmethod

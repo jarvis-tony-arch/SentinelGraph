@@ -16,7 +16,7 @@ dependencies = [
     "pandas==3.0.5",
     "pandera==0.37.1",
     "psutil==7.2.2",
-    "pyarrow==27.0.0",
+    "pyarrow==26.0.1",
     "pydantic==2.13.5",
     "pydantic-settings==2.16.4",
     "pyyaml==6.0.3",
@@ -32,9 +32,15 @@ dev = [
     "pre-commit==4.7.0",
     "pytest==9.1.1",
     "pytest-cov==7.1.0",
+    # Reference ECOD/COPOD, used by the tests to check models/detectors.py.
+    "pyod==3.6.10",
     "ruff==0.17.7",
     "types-PyYAML==6.0.12.20261216",
     "types-psutil==7.2.2.20261217",
+]
+# MLflow experiment tracking: optional, `pip install -e .[tracking]`.
+tracking = [
+    "mlflow==3.19.0",
 ]
 
 [project.scripts]
@@ -78,5 +84,5 @@ strict = true
 plugins = ["pydantic.mypy"]
 
 [[tool.mypy.overrides]]
-module = ["sklearn.*", "joblib.*", "pyarrow.*", "scipy.*", "networkx.*", "gensim.*"]
+module = ["sklearn.*", "joblib.*", "pyarrow.*", "scipy.*", "networkx.*", "gensim.*", "pyod.*", "mlflow.*"]
 ignore_missing_imports = true

@@ -37,15 +37,20 @@ iniconfig==2.3.1
 joblib==1.6.0
     # via
     #   sentinelgraph (pyproject.toml)
+    #   pyod
     #   scikit-learn
 kiwisolver==1.5.1
     # via matplotlib
 librt==0.17.0 ; platform_python_implementation != 'PyPy'
     # via mypy
+llvmlite==0.50.0
+    # via numba
 markdown-it-py==4.3.0
     # via rich
 matplotlib==3.11.2
-    # via sentinelgraph (pyproject.toml)
+    # via
+    #   sentinelgraph (pyproject.toml)
+    #   pyod
 mdurl==0.1.2
     # via markdown-it-py
 mypy==2.3.1
@@ -61,14 +66,18 @@ networkx==3.7
     # via sentinelgraph (pyproject.toml)
 nodeenv==1.12.0
     # via pre-commit
+numba==0.68.1
+    # via pyod
 numpy==2.5.3
     # via
     #   sentinelgraph (pyproject.toml)
     #   contourpy
     #   gensim
     #   matplotlib
+    #   numba
     #   pandas
     #   pandas-stubs
+    #   pyod
     #   scikit-learn
     #   scipy
 packaging==26.4
@@ -97,7 +106,7 @@ pre-commit==4.7.0
     # via sentinelgraph (pyproject.toml)
 psutil==7.2.2
     # via sentinelgraph (pyproject.toml)
-pyarrow==27.0.0
+pyarrow==26.0.1
     # via sentinelgraph (pyproject.toml)
 pydantic==2.13.5
     # via
@@ -113,6 +122,8 @@ pygments==2.21.0
     # via
     #   pytest
     #   rich
+pyod==3.6.10
+    # via sentinelgraph (pyproject.toml)
 pyparsing==3.3.4
     # via matplotlib
 pytest==9.1.1
@@ -138,11 +149,14 @@ rich==15.0.0
 ruff==0.17.7
     # via sentinelgraph (pyproject.toml)
 scikit-learn==1.10.0
-    # via sentinelgraph (pyproject.toml)
+    # via
+    #   sentinelgraph (pyproject.toml)
+    #   pyod
 scipy==1.18.1
     # via
     #   sentinelgraph (pyproject.toml)
     #   gensim
+    #   pyod
     #   scikit-learn
 shellingham==1.5.4
     # via typer

@@ -38,6 +38,19 @@ jobs:
           .venv/bin/sentinelgraph graph-evaluate --synthetic
           .venv/bin/sentinelgraph attack-paths --synthetic
           .venv/bin/sentinelgraph attack-paths --synthetic --model learned
+      - name: Detector suite end to end on synthetic data
+        run: .venv/bin/sentinelgraph detectors --synthetic --no-track
+      # The optional MLflow extra, on one Python version: install it from its
+      # own lock, then run its test and a tracked run.
+      - name: MLflow tracking (optional extra)
+        if: matrix.python-version == '3.12'
+        env:
+          MLFLOW_DISABLE_TELEMETRY: "true"
+        run: |
+          .venv/bin/python -m pip install -r requirements-tracking.lock
+          .venv/bin/python -m pip check
+          .venv/bin/python -m pytest tests/test_detectors.py -k mlflow --no-cov -q
+          .venv/bin/sentinelgraph detectors --synthetic --output-dir /tmp/detectors
       - name: Upload coverage to Codecov
         if: matrix.python-version == '3.12'
         uses: codecov/codecov-action@v5

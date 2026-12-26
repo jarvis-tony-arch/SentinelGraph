@@ -40,6 +40,10 @@ coverage.xml
 
 # Evaluation outputs
 results/
+# MLflow tracking store and artefacts
+mlflow.db
+mlruns/
+mlartifacts/
 
 # Ingested Parquet (derived from LANL data)
 data/parquet/
