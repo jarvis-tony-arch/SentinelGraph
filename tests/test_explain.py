@@ -144,6 +144,20 @@ def test_daily_alerts_and_thresholds():
     assert th == {0: 0.5, 1: -np.inf}
 
 
+def test_deletion_check_handles_integer_columns_and_fractional_medians():
+    from sentinelgraph.explain.report import deletion_check
+
+    train = _toy()
+    train["a"] = train["a"].astype("int64")
+    train.loc[:1, "a"] = [1, 2]  # an even count of values: a fractional median is possible
+    explainer = AlertExplainer(ExplainConfig(top_reasons=2), COLS).fit(train.iloc[:2])
+    rows = train.iloc[2:40].reset_index(drop=True)
+    alerts = daily_alerts(rows, explainer.score(rows), k=3)
+    expl = explainer.explain(rows.iloc[alerts["index"].to_numpy()], train)
+    out = deletion_check(explainer, rows, alerts, expl, k=3, draws=2)
+    assert explainer.fit_median["a"] == 1.5 and out["alerts"] == len(alerts)
+
+
 def test_explain_end_to_end_on_the_planted_attacker(ingested, tmp_path):
     paths, results = run_explain(
         _settings(), ingested, tmp_path / "features", tmp_path / "out", synthetic=True

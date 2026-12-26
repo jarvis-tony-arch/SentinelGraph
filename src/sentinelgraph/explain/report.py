@@ -90,6 +90,8 @@ def deletion_check(
     )  # same scores as the alerts were ranked by
     limit = np.array([thresholds[int(d)] for d in alerts["day"]])
     base = rows.iloc[alerts["index"].to_numpy()].reset_index(drop=True)
+    # Medians can be fractional (e.g. 46378.5), so count columns become floats.
+    base = base.astype(dict.fromkeys(explainer.features, float))
     median = explainer.fit_median
     n_reasons = [len(e.reasons) for e in explanations]
 
