@@ -62,6 +62,15 @@ streaming scoring and grounded incident reports. The full plan is in
 > the behaviours it was given. Distinct source and destination counts drive most alerts,
 > and 41% of test alerts are "habitual": accounts that are always this extreme. Details:
 > [`docs/results/phase7/`](docs/results/phase7/); reproduce with `make explain`.
+>
+> **ATT&CK knowledge layer (Phase 8):** hybrid retrieval over ATT&CK Enterprise v20.2
+> (706 techniques): BM25 plus MiniLM embeddings in FAISS, fused with reciprocal rank
+> fusion, then a cross-encoder reranker. An alert's evidence becomes a query that never
+> names a technique. On a 40-pair gold set (a draft, awaiting review), hybrid reaches
+> Recall@5 0.625 [0.487, 0.762] against 0.537 for BM25. The reranker gives the best MRR
+> (0.487) but a lower Recall@5 (0.512), because it fills the top 5 with one technique
+> family. Details: [`docs/results/phase8/`](docs/results/phase8/); reproduce with
+> `make setup-rag attack-ingest attack-evaluate`.
 
 ## Status
 
@@ -75,7 +84,7 @@ streaming scoring and grounded incident reports. The full plan is in
 | 5 | Graph features, link-anomaly model, attack paths | ✅ Done |
 | 6 | Detector suite and ensemble | ✅ Done |
 | 7 | Explainability | ✅ Done |
-| 8 | RAG over MITRE ATT&CK | Planned |
+| 8 | RAG over MITRE ATT&CK | ✅ Done (gold set awaiting review) |
 | 9 | Investigation agent | Planned |
 | 10 | Streaming detection | Planned |
 | 11 | API and SOC dashboard | Planned |
@@ -137,6 +146,10 @@ sentinelgraph detectors                         # detector suite + ensembles -> 
 sentinelgraph detectors --no-track              # the same without MLflow logging
 sentinelgraph explain                           # explained alerts, global view, checks -> results/explain/
 sentinelgraph explain --user U1@DOM1 --day 17   # the top 5 reasons for one user-day
+sentinelgraph attack-ingest                     # ATT&CK Enterprise -> data/attack/
+sentinelgraph attack-search "many failed logons"        # top 5 techniques for a query
+sentinelgraph attack-search --user U1@DOM1 --day 17     # ... for an alert's evidence
+sentinelgraph attack-evaluate                   # Recall@5 / MRR on the gold set -> results/attack/
 ```
 
 `train`, `stream` and `serve`
@@ -172,8 +185,9 @@ The LANL dataset is large and is downloaded through a short form on the LANL sit
 | `make typecheck` | strict mypy on `src/sentinelgraph` |
 | `make test` | pytest with coverage; fails below 80% |
 | `make check` | everything CI runs |
-| `make lock` | re-pin `requirements.lock` and `requirements-tracking.lock` (needs `uv`) |
+| `make lock` | re-pin `requirements.lock`, `requirements-tracking.lock` and `requirements-rag.lock` (needs `uv`) |
 | `make setup-tracking` | `make setup` plus the optional MLflow extra |
+| `make setup-rag` | `make setup` plus the optional rag extra (CPU PyTorch, sentence-transformers, FAISS) |
 
 `make setup` installs pre-commit hooks that run ruff, mypy and basic file checks
 on every commit.
@@ -184,7 +198,14 @@ each run to MLflow: its settings, every mean metric, the files it wrote and the 
 commit. Runs are stored in `mlflow.db` and `mlruns/` (both gitignored); browse
 them with `mlflow ui --backend-store-uri sqlite:///mlflow.db`. MLflow's usage
 telemetry is switched off. Without the extra, nothing is logged and every number
-is still in the results folder. Changes are listed in [`CHANGELOG.md`](CHANGELOG.md).
+is still in the results folder.
+
+**Dense retrieval (optional).** `attack-search` and `attack-evaluate` use BM25 on a
+plain install. The dense, hybrid and reranked modes need `make setup-rag` (or
+`pip install -r requirements-rag.lock`), which installs CPU-only PyTorch. The two
+models (about 110 MB) download from Hugging Face on first use, pinned to a revision.
+
+Changes are listed in [`CHANGELOG.md`](CHANGELOG.md).
 
 ## Project structure
 
@@ -197,6 +218,7 @@ src/sentinelgraph/
 ├── graph/       # daily auth graphs, graph features, link-anomaly model, attack paths
 ├── models/      # detectors behind one fit/score interface (IF, LOF, ECOD, COPOD, autoencoder), ensembles
 ├── explain/     # per-alert reasons (exact ECOD terms, user baselines), global view, sanity checks
+├── attack/      # ATT&CK ingest, BM25 + dense + RRF + reranker, query builder, gold-set evaluation
 ├── evaluation/  # time-split harness, bootstrap CIs, reports, data profile
 ├── utils/       # structured logging, run metadata
 ├── synthetic.py # synthetic LANL-format data generator
@@ -224,6 +246,8 @@ tests/           # pytest suite and synthetic fixtures
 | `sentinelgraph graph-evaluate` (with graph build) | 16 detectors × 2 splits, 1,000 bootstrap resamples | 7.5 min | |
 | `sentinelgraph attack-paths` | test / validate split | 22 s / 9 s | |
 | learned link model (node2vec, in `build-graph` and `graph-evaluate`) | fit days 0-7, 2.37 M edges scored | 102 s | 0.93 GB |
+| `sentinelgraph attack-ingest` (Phase 8) | ATT&CK v20.2 bundle (47 MB) -> 2,372 chunks | 1.9 s (after download) | |
+| `sentinelgraph attack-evaluate` (Phase 8) | 40 gold pairs × 4 modes, models on CPU | 96 s (51 s models and embeddings) | 1.2 GB |
 | `sentinelgraph explain` (Phase 7) | 1,100 alerts, reasons and sanity checks | 5.7 s | 0.36 GB |
 | `sentinelgraph detectors` (Phase 6) | 2,052 weight vectors on validation, then 10 methods × 2 splits, 1,000 bootstrap resamples | 4.9 min | 0.75 GB |
 

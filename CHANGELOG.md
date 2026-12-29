@@ -4,6 +4,42 @@ All notable changes are listed here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow
 [Semantic Versioning](https://semver.org/).
 
+## [0.9.0] - Phase 8: retrieval over MITRE ATT&CK
+
+### Added
+- `sentinelgraph attack-ingest`: downloads ATT&CK Enterprise v20.2 from
+  `mitre/cti`, checks its SHA-256 and records the version.
+  - Parses techniques and sub-techniques with tactics, platforms,
+    descriptions and detection guidance (detection strategies, analytics
+    and data components).
+  - Chunks by technique (120-word windows, 30 overlap): 706 techniques,
+    2,372 chunks.
+- Hybrid retrieval:
+  - native BM25;
+  - `all-MiniLM-L6-v2` embeddings in an exact FAISS index;
+  - reciprocal rank fusion;
+  - a `ms-marco-MiniLM-L6-v2` cross-encoder reranker.
+- Models are pinned to Hugging Face revisions, in a new optional `rag` extra
+  with `requirements-rag.lock` (CPU PyTorch; no base pin changes).
+- Query construction from an alert's evidence: top reasons, authentication
+  and logon types, ticket requests, account kind, path. The query never
+  names a technique.
+- `sentinelgraph attack-search`: free text or `--user/--day`.
+- `sentinelgraph attack-evaluate`: Recall@5, Hit@5 and MRR for BM25, dense,
+  hybrid and hybrid + reranker, with bootstrap intervals and paired
+  differences, on `eval/attack_gold.yaml`. That file holds 40 pairs, a draft
+  awaiting the owner's review.
+- Make targets `setup-rag`, `attack-ingest`, `attack-evaluate` and
+  `attack-fixture`. CI runs BM25 on a small STIX fixture, and the real
+  models on Python 3.12.
+- Real results in `docs/results/phase8/`:
+  - hybrid Recall@5 0.625 (BM25 0.537, dense 0.562);
+  - the reranker has the best MRR (0.487) but Recall@5 0.512.
+
+### Fixed
+- Model downloads no longer use a stored Hugging Face login; an expired one
+  made them fail with HTTP 401.
+
 ## [0.8.0] - Phase 7: explainability
 
 ### Added

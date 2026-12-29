@@ -862,3 +862,133 @@ for 1,100 alerts with reasons, baselines and both checks.
 - 41% of test alerts are habitual outliers; nothing suppresses them yet.
 - The user baseline covers active days only. A day with no activity is
   not counted as a zero.
+
+## Phase 8: retrieval over MITRE ATT&CK
+
+### Corpus (`attack/stix.py`, `attack/corpus.py`)
+`sentinelgraph attack-ingest` downloads the Enterprise bundle of the release
+in `attack.version` (v20.2, the latest `mitre/cti` tag when this was built)
+and checks it against `attack.sha256`. The version and hash go into
+`data/attack/manifest.json` and into every result. Revoked and deprecated
+techniques are left out, which leaves 706 techniques and sub-techniques.
+
+Since ATT&CK v18, detection guidance is not a field of the technique any
+more. It sits in detection strategies linked by `detects` relationships,
+each made of analytics whose log sources name data components. The parser
+follows those links and also reads the older `x_mitre_detection` and
+`x_mitre_data_sources` fields, so older bundles still work. Every v20.2
+technique has detection guidance.
+
+Chunks never cross a technique. Each technique gives an overview section
+(its description) and a detection section (strategies, analytics, data
+components), split into 120-word windows that overlap by 30 words. Every
+chunk starts with the technique's ID, full name, tactics and platforms, so a
+window from the middle of a long text still says what it is about. The
+result is 2,372 chunks, and a technique's score is its best chunk's score.
+
+### Retrieval (`attack/bm25.py`, `attack/models.py`, `attack/retriever.py`)
+- **BM25**: a native Okapi BM25 (k1 1.5, b 0.75, Lucene IDF) with a small
+  tokenizer: lowercase, stopwords removed, a few suffixes stripped. No new
+  dependency, and it works without the rag extra.
+- **Dense**: `sentence-transformers/all-MiniLM-L6-v2` embeddings in an exact
+  FAISS inner-product index (cosine on normalised vectors). At 2,372 chunks,
+  exact search costs nothing, so there is no approximation to explain. Chunk
+  embeddings are cached per model revision and corpus hash.
+- **Hybrid**: reciprocal rank fusion (k = 60) of the top 100 techniques from
+  each retriever. RRF uses ranks only, so the BM25 and cosine scales never
+  need calibrating.
+- **Reranker**: `cross-encoder/ms-marco-MiniLM-L6-v2` reads the query
+  together with each of the top 30 fused techniques' best BM25 chunk and best
+  dense chunk, and the technique keeps the higher score.
+
+Both models are pinned to a Hugging Face commit. They live in the optional
+`rag` extra (CPU PyTorch, sentence-transformers, faiss-cpu), with its own
+lock file. That lock is compiled with the base lock as a constraint, so
+installing it changes no base pin. The models are public, so downloads do
+not use a stored Hugging Face login by default: on the laptop an expired
+login made every download fail with HTTP 401.
+
+### Query construction (`attack/query.py`)
+An alert's evidence is its top reasons (feature and direction, from
+Phase 7), the authentication types, logon types and Kerberos ticket
+requests of that user-day, the kind of account, and the lateral-movement
+path (hops and hosts). Each piece maps to one fixed phrase that describes
+an *observation* in security vocabulary, for example "Logons to many remote
+computers this account never accessed before" or "Remote desktop logon
+(logon type 10)". Phrases never name a technique or an ID, and a test
+checks this, so the retriever, not the template, has to make the link.
+"Low" reasons are left out. The phrases were written once from the feature
+definitions and were not changed after seeing the evaluation. For a real
+alert, `attack-search --user U --day D` fills in everything but the path,
+which Phase 9's `get_graph_path` tool provides.
+
+### Gold set and evaluation (`eval/attack_gold.yaml`, `attack/evaluate.py`)
+The gold set has 40 alert patterns. Each gives structured evidence, not a
+sentence, so the evaluation tests query construction and retrieval together.
+Each also lists the expected techniques and a rationale. It covers remote
+services (RDP, SMB admin shares), valid accounts (domain, local, default),
+brute force (guessing, spraying, stuffing), alternate authentication
+material (pass the hash, pass the ticket), Kerberos ticket abuse
+(Kerberoasting, AS-REP roasting, forged tickets), scheduled tasks, service
+execution, discovery and token manipulation. The assistant wrote it, so it
+is marked `reviewed: false`, and every report says it is a draft until the
+project owner reviews it. Expected IDs are checked against the corpus. An
+expected parent technique is matched by any of its sub-techniques; an
+expected sub-technique only by itself.
+
+Metrics, with 95% bootstrap intervals over pairs and paired differences:
+- Recall@5: the share of a pair's expected techniques found in the top 5.
+- Hit@5: whether any expected technique is in the top 5.
+- MRR: 1 / rank of the first expected technique, cut at rank 100.
+
+Nothing was tuned on the gold set. It is the test set; there is no
+validation split of it.
+
+### Results (ATT&CK v20.2, draft gold set, `docs/results/phase8/`)
+| Mode | Recall@5 [95% CI] | Hit@5 | MRR [95% CI] | Median latency |
+| --- | ---: | ---: | ---: | ---: |
+| BM25 | 0.537 [0.400, 0.675] | 0.625 | 0.396 [0.286, 0.507] | 2 ms |
+| Dense | 0.562 [0.412, 0.713] | 0.600 | 0.426 [0.317, 0.542] | 14 ms |
+| Hybrid (RRF) | 0.625 [0.487, 0.762] | 0.650 | 0.443 [0.332, 0.562] | 13 ms |
+| Hybrid + reranker | 0.512 [0.375, 0.650] | 0.575 | 0.487 [0.359, 0.614] | 1.07 s |
+
+- **Hybrid has the best Recall@5.** It finds a gold technique in the top 5
+  for 26 of 40 patterns.
+- **The reranker has the best MRR but the worst Recall@5.** It moves the
+  right technique to rank 1 more often (g03, g11, g21: from rank 3 to 1).
+  But it fills the top 5 with sub-techniques of one family. For example,
+  g06 gets four Brute Force variants, which pushes out the second expected
+  technique, Valid Accounts. Against hybrid, its Recall@5 is lower by 0.113
+  [-0.200, -0.037], the only difference whose interval excludes zero. Its
+  MRR gain, +0.044 [-0.043, +0.127], is within noise.
+- **All differences are wide.** With 40 pairs, none of the MRR differences
+  is significant.
+- **Missed in every mode:**
+  - service logons → service execution (g09) and batch logons → scheduled
+    task (g10): not in the top 100 of any mode; g30 (scheduled task) at
+    rank 60 at best. The generic "logons to new remote computers" phrases
+    outweigh the one phrase that points at services or scheduled jobs;
+  - NTLM relay from a computer account (g20): rank 13 at best.
+- **Real alerts.** For two test-window red-team alerts the top results are
+  plausible: Valid Accounts (local, domain, default) for U636, and Brute
+  Force for U737, whose day ends in a success after repeated failures. But
+  the full evidence of a real user-day makes a long query that mixes every
+  logon type the account used.
+
+### Runtime (16-core, 24 GB Windows laptop, CPU only)
+- Ingest: 1.9 s once the 47 MB bundle is downloaded.
+- Evaluation: 96 s, of which 51 s load the models and embed the chunks;
+  peak memory 1.2 GB.
+- Search: BM25 2 ms, hybrid 13 ms, with the reranker 1.1 s per query.
+
+## Known limitations carried into Phase 9
+- The gold set is a draft by the same author as the query phrases. It needs
+  the owner's review, and ideally pairs written by someone else.
+- 40 pairs give wide intervals, and no MRR difference is significant.
+- The reranker collapses the top 5 onto one technique family. Limiting the
+  top 5 to one entry per parent technique is the obvious fix, but choosing
+  it needs data other than the gold set.
+- Queries from real user-days include every logon and authentication type
+  seen that day, not just the unusual ones, so they are long and diluted.
+- The query has no path for real alerts until Phase 9 adds the graph-path
+  tool.

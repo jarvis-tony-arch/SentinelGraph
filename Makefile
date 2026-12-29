@@ -40,7 +40,7 @@ lock:  ## Re-pin requirements.lock, requirements-tracking.lock and requirements-
 	uv pip compile pyproject.toml --extra dev --extra tracking --universal --python-version 3.12 \
 		-o requirements-tracking.lock
 	uv pip compile pyproject.toml --extra dev --extra rag --universal --python-version 3.12 \
-		--index-url https://pypi.org/simple --extra-index-url https://download.pytorch.org/whl/cpu \
+		-c requirements.lock --index-url https://pypi.org/simple --extra-index-url https://download.pytorch.org/whl/cpu \
 		--index-strategy unsafe-best-match --emit-index-url -o requirements-rag.lock
 
 lint:  ## Ruff lint + format check

@@ -1,0 +1,7 @@
+Query: Far more hosts than this account usually accesses. The same account used from many different computers. Logons to many remote computers this account never accessed before. New connections from source computers to destination computers never used together. Accesses many more hosts than peer accounts that share its usual computer. Network logon to a remote computer (logon type 3). Workstation unlock (logon type 7). Interactive logon at the console (logon type 2). Kerberos authentication. NTLM authentication. MSV1_0 authentication package with local credentials. Kerberos service ticket requests. Kerberos ticket-granting ticket requests.
+ATT&CK v20.2, mode hybrid_rerank:
+  1. T1078.003 Valid Accounts: Local Accounts (Stealth, Persistence, Privilege Escalation, Initial Access)  https://attack.mitre.org/techniques/T1078/003
+  2. T1078.002 Valid Accounts: Domain Accounts (Stealth, Persistence, Privilege Escalation, Initial Access)  https://attack.mitre.org/techniques/T1078/002
+  3. T1078.001 Valid Accounts: Default Accounts (Stealth, Persistence, Privilege Escalation, Initial Access)  https://attack.mitre.org/techniques/T1078/001
+  4. T1110.003 Brute Force: Password Spraying (Credential Access)  https://attack.mitre.org/techniques/T1110/003
+  5. T1558.003 Steal or Forge Kerberos Tickets: Kerberoasting (Credential Access)  https://attack.mitre.org/techniques/T1558/003
