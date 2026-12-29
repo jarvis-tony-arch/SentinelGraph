@@ -4,6 +4,37 @@ All notable changes are listed here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow
 [Semantic Versioning](https://semver.org/).
 
+## [0.8.0] - Phase 7: explainability
+
+### Added
+- `sentinelgraph explain` (`make explain`, `make explain-synthetic`):
+  - Every alert (the top 50 user-days per day by ECOD) gets its top 5
+    reasons in plain language. Each compares the value with the user's own
+    previous 30 days (median, MAD, robust z; earlier days only) and with
+    all fit-window user-days.
+  - `--user/--day` explains one user-day.
+- Exact attributions: ECOD's per-feature terms, which add up to its score.
+- Global view: how often each feature is a top reason, overall and in
+  red-team alerts, how often the reason is a low value, and how many alerts
+  are habitual outliers (no reason above 1.5× the user's own median).
+- Sanity checks:
+  - additivity;
+  - deletion (neutralising the top reasons drops 99% of test alerts,
+    against 72% for random features);
+  - on synthetic data, the planted attacker is alerted for planted reasons.
+- Real-data results in `docs/results/phase7/`.
+
+### Changed
+- ECOD and COPOD leave out features with a single value on the fit window.
+  Found by the planted-attacker check; the Phase 6 real-data table
+  reproduced unchanged.
+- `train` now says it arrives in Phase 11, where saved detectors are first
+  needed.
+
+### Fixed
+- The deletion check failed on integer feature columns with fractional
+  medians.
+
 ## [0.7.0] - Phase 6: detector suite and ensemble
 
 ### Added

@@ -744,3 +744,121 @@ methods, two splits, 5 seeds, 1,000 bootstrap resamples.
 - ECOD and COPOD are deterministic, so their rows have no seed spread.
 - The autoencoder and LOF fit on a 20,000-row sample of the fit window.
 - All earlier Phase 5 limitations still apply.
+
+## Phase 7: explainability
+
+### Per-alert attribution: exact, from the detector itself
+The explained detector is ECOD, the strongest model of Phase 6
+(`explain/reasons.py`). Its score is a sum of one term per feature, so the
+attribution needs no SHAP or surrogate model: each feature's term *is* its
+contribution, and the terms add up to the score. A feature's contribution
+is its term minus its typical term (the fit-window median), so a feature at
+its usual value contributes about zero. The spec's alternative, robust
+z-scores, is used in every reason as the comparison with the user's own
+past, and to break ties.
+
+An alert is one of the top 50 user-days of a day (the largest evaluation
+budget). Its **top 5 reasons** are the features with the largest positive
+contribution. Each becomes one sentence with three parts:
+
+1. What happened: "Authenticated to 107 hosts never used before".
+2. Against the user's own past: "53.5× this user's median over the previous
+   15 active days (2)". The baseline is the median and MAD of the user's
+   active days in the 30 days before, earlier days only. It is left out for
+   features that are already relative (z-scores, peer deviation,
+   off-hours share, day-type volume ratio), and it says so when the user
+   has fewer than 3 earlier days.
+3. Against everyone: "top 0.015% of fit-window user-days". This is ECOD's
+   own tail probability. Values beyond the whole fit window read "higher
+   than every fit-window user-day".
+
+ECOD's terms saturate beyond the fit window's range, so several features
+of an extreme alert can tie. Ties are broken by the size of the robust
+z-score against the user's own past. Reasons can also be about unusually
+*low* values, because ECOD scores both tails; the sentence then says
+"bottom" or "lower".
+
+`sentinelgraph explain --user U --day D` prints the reasons for any single
+user-day, for later phases (the investigation agent and the API).
+
+### Sanity checks
+- **Additivity.** The terms add up to the score exactly (max error 0 on both
+  windows).
+- **Deletion.** Each alert's top 5 features are set to their fit-window
+  medians, and the alert counts as dropped when its new score is below the
+  best non-alert of its day. The same is done with 5 random features
+  (5 draws).
+- **Planted attacker** (synthetic data). The late attacker (`U180`, 30 NTLM
+  hops on day 2) must be alerted. Every high-direction reason must be one
+  of the behaviours the generator plants (`LATE_REDTEAM_SIGNALS` in
+  `synthetic.py`), and at least 3 must be.
+
+The planted-attacker check found a real problem. On synthetic data the fit
+window is day 0, which has no history, so the history features (z-scores,
+off-hours and night share, day-type volume) all have one value there. An
+empirical CDF of a single value gives *any* other value the largest
+possible term. The attacker's top reasons were therefore "failures −0.7
+standard deviations from the user's own past; lower than every fit-window
+user-day", which is true but meaningless. ECOD and COPOD now leave out
+features with a single value on the fit window (term 0), where PyOD would
+give the maximum. No feature is constant on LANL days 0-7, and the Phase 6
+real-data table reproduced byte for byte. After the fix, `U180` is ranked
+first on day 2. Its high reasons are all planted: distinct source computers
+(it moves to the hosts it reaches), burstiness, failed logons and the
+failure burst. Its fifth reason, "0 authentication types never used
+before; lower than every fit-window user-day", is a remaining artefact:
+on day 0 every authentication type is new, so 0 never occurs in the fit
+window. On LANL, fit days 1-7 have plenty of zeros.
+
+### Results on real data (`docs/results/phase7/`)
+| Check | Validate | Test |
+| --- | ---: | ---: |
+| Alerts (top 50 per day) | 350 (41 on red-team user-days) | 750 (14) |
+| Additivity, max error | 0 | 0 |
+| Alerts dropped, top 5 reasons neutralised | 98% | 99% |
+| Alerts dropped, 5 random features neutralised | 69% | 72% |
+| Median score drop, top reasons / random | 25.3 / 10.7 | 24.8 / 10.2 |
+
+The random baseline is high because ECOD alerts are extreme on many
+features at once, so 5 random features out of 26 often include some of
+them. The top reasons still remove more than twice as much of the score.
+
+What drives alerts (test, share of alerts with the feature among their top
+5):
+- Distinct source computers (64%) and distinct destinations (62%): the two
+  diversity counts. They are also in almost every red-team alert (100% and
+  93%), which matches Phase 4, where distinct source computers was the best
+  single feature.
+- Failures against the user's own past (48%) and logons as a different
+  account (43%) come next for all alerts. They are rare in red-team alerts
+  (7% and 29%). Instead, red-team alerts lean on peer deviation (79%) and
+  destination entropy (64%).
+- Novelty features (hosts and paths never used before) are a top reason in
+  only 1-12% of alerts.
+- 11-38% of the reasons for z-scores, peer deviation and day-type volume
+  are about *low* values. Diversity and novelty reasons are never low.
+
+**Habitual outliers.** An alert is habitual when every top reason with a
+personal baseline is at most 1.5× the user's own median: the account is
+always like this, and nothing changed today. On test that is 299 of 731
+alerts (41%), and 6 of 14 red-team alerts. For example, `U66` (a red-team
+user) is alerted on days 21, 26 and 27 for about 180,000 authentications
+and 100 source computers a day, its normal volume. The detector finds
+accounts that are always extreme, and some red-team activity happens to
+sit on such accounts. This is one reason the validation-to-test gains of
+Phase 6 do not carry over, and it argues for features of change against
+the user's own past in later work.
+
+### Runtime (16-core, 24 GB Windows laptop)
+`sentinelgraph explain`, reusing the feature table: 5.7 s, peak 0.36 GB,
+for 1,100 alerts with reasons, baselines and both checks.
+
+## Known limitations carried into Phase 8
+- Attributions explain ECOD only. Alerts from the ensembles or the
+  Isolation Forest are not decomposed; their reasons would need SHAP (a
+  new dependency) or a different attribution.
+- Reasons follow the detector, including two-tailed "unusually low"
+  reasons, which an analyst may find less useful.
+- 41% of test alerts are habitual outliers; nothing suppresses them yet.
+- The user baseline covers active days only. A day with no activity is
+  not counted as a zero.

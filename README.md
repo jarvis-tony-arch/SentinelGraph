@@ -52,6 +52,16 @@ streaming scoring and grounded incident reports. The full plan is in
 > drops to 0.013 on test. Distinct source computers is still best on test (0.033), and
 > no model beats it: ECOD is the closest, at −0.008 [−0.042, +0.004]. Details:
 > [`docs/results/phase6/`](docs/results/phase6/); reproduce with `make detectors`.
+>
+> **Explainability (Phase 7):** every alert gets its top 5 reasons in plain language,
+> for example "Authenticated to 107 hosts never used before, 53.5× this user's median
+> over the previous 15 active days (2); top 0.015% of fit-window user-days". The
+> per-feature terms are ECOD's own, so they are exact and add up to the score.
+> Neutralising an alert's top 5 reasons drops 99% of test alerts from the daily top 50,
+> against 72% for 5 random features. The planted synthetic attacker is ranked first for
+> the behaviours it was given. Distinct source and destination counts drive most alerts,
+> and 41% of test alerts are "habitual": accounts that are always this extreme. Details:
+> [`docs/results/phase7/`](docs/results/phase7/); reproduce with `make explain`.
 
 ## Status
 
@@ -64,7 +74,7 @@ streaming scoring and grounded incident reports. The full plan is in
 | 4 | Feature engineering and ablations | ✅ Done |
 | 5 | Graph features, link-anomaly model, attack paths | ✅ Done |
 | 6 | Detector suite and ensemble | ✅ Done |
-| 7 | Explainability | Planned |
+| 7 | Explainability | ✅ Done |
 | 8 | RAG over MITRE ATT&CK | Planned |
 | 9 | Investigation agent | Planned |
 | 10 | Streaming detection | Planned |
@@ -186,6 +196,7 @@ src/sentinelgraph/
 ├── features/    # 26 user-day features in 5 families (streamed, no look-ahead)
 ├── graph/       # daily auth graphs, graph features, link-anomaly model, attack paths
 ├── models/      # detectors behind one fit/score interface (IF, LOF, ECOD, COPOD, autoencoder), ensembles
+├── explain/     # per-alert reasons (exact ECOD terms, user baselines), global view, sanity checks
 ├── evaluation/  # time-split harness, bootstrap CIs, reports, data profile
 ├── utils/       # structured logging, run metadata
 ├── synthetic.py # synthetic LANL-format data generator
@@ -213,6 +224,7 @@ tests/           # pytest suite and synthetic fixtures
 | `sentinelgraph graph-evaluate` (with graph build) | 16 detectors × 2 splits, 1,000 bootstrap resamples | 7.5 min | |
 | `sentinelgraph attack-paths` | test / validate split | 22 s / 9 s | |
 | learned link model (node2vec, in `build-graph` and `graph-evaluate`) | fit days 0-7, 2.37 M edges scored | 102 s | 0.93 GB |
+| `sentinelgraph explain` (Phase 7) | 1,100 alerts, reasons and sanity checks | 5.7 s | 0.36 GB |
 | `sentinelgraph detectors` (Phase 6) | 2,052 weight vectors on validation, then 10 methods × 2 splits, 1,000 bootstrap resamples | 4.9 min | 0.75 GB |
 
 The ingest writes 7.3 GB of Parquet. Figures come from the manifests in
