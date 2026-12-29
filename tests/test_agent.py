@@ -14,6 +14,7 @@ from typer.testing import CliRunner
 from sentinelgraph.agent.evaluate import (
     alert_for,
     build_context,
+    file_stem,
     render_labels,
     run_agent_evaluation,
     score_labels,
@@ -531,6 +532,13 @@ def test_evaluation_on_synthetic(world):
         w.writerows(rows)
     with pytest.raises(FileExistsError):
         write_label_sheet([], 3, 0, sheet)
+
+
+def test_report_file_names_are_portable():
+    assert file_stem("test-d2-U1@DOM1") == "test-d2-U1@DOM1"
+    odd = file_stem("test-d19-U8195@?")
+    assert odd.startswith("test-d19-U8195@_-") and "?" not in odd
+    assert odd != file_stem("test-d19-U8195@*")
 
 
 def test_score_labels(tmp_path):

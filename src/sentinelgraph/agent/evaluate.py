@@ -24,6 +24,7 @@ the sheet never see them.
 
 import csv
 import json
+import re
 import shutil
 import time
 from pathlib import Path
@@ -66,6 +67,20 @@ SHEET_COLUMNS = [
     "notes",
 ]
 YES, NO = {"y", "yes"}, {"n", "no"}
+
+
+def file_stem(alert_id: str) -> str:
+    """A file name for a report that is valid on every OS (LANL users include ``U1@?``).
+
+    Characters outside ``[A-Za-z0-9@._-]`` become ``_``, and a short hash of the
+    original ID is added when anything changed, so two alerts never share a file.
+    """
+    import hashlib
+
+    safe = re.sub(r"[^A-Za-z0-9@._-]", "_", alert_id)
+    if safe == alert_id:
+        return safe
+    return f"{safe}-{hashlib.sha1(alert_id.encode()).hexdigest()[:6]}"
 
 
 # --------------------------------------------------------------------- setup
@@ -355,7 +370,7 @@ def write_label_sheet(
     for i in chosen:
         r = usable[i]
         assert r.report is not None
-        md = folder / f"{r.alert_id}.md"
+        md = folder / f"{file_stem(r.alert_id)}.md"
         md.write_text(render_markdown(r), encoding="utf-8", newline="\n")
         rows.append(
             {
@@ -480,10 +495,11 @@ def run_agent_evaluation(
         for alert in todays:
             report = investigate(ctx, alert, make_provider(cfg))
             reports.append(report)
-            (report_dir / f"{alert.alert_id}.json").write_text(
+            stem = file_stem(alert.alert_id)
+            (report_dir / f"{stem}.json").write_text(
                 report.model_dump_json(indent=1) + "\n", encoding="utf-8", newline="\n"
             )
-            (report_dir / f"{alert.alert_id}.md").write_text(
+            (report_dir / f"{stem}.md").write_text(
                 render_markdown(report), encoding="utf-8", newline="\n"
             )
         ctx.forget(day - cfg.timeline_max_days)
