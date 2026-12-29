@@ -992,3 +992,82 @@ validation split of it.
   seen that day, not just the unusual ones, so they are long and diluted.
 - The query has no path for real alerts until Phase 9 adds the graph-path
   tool.
+
+## Phase 9: investigation agent
+
+### Tools (`agent/tools.py`)
+The model sees exactly four tools, with strict JSON schemas:
+
+| Tool | Returns |
+| --- | --- |
+| `get_user_timeline(user, start, end)` | The user's events in the window, each with a stable event ID; identical events are grouped (rarest kinds kept) past `agent.timeline_limit` rows |
+| `get_user_baseline(user)` | Medians of the Phase 4 features over the user's earlier active days, and the alert's Phase 7 reasons |
+| `get_graph_path(user, window)` | Anomalous hops (Phase 5 surprise above the validation threshold) with the first event ID of each |
+| `search_attack(query)` | The Phase 8 retriever's top hits, with a 60-word description each |
+
+- Event IDs are `E<day>-<sha1(user|day|ordinal)[:8]>`, the ordinal being the
+  event's position in the user-day after the ingest's sort order. The same
+  event gets the same ID in every run.
+- Every tool is clipped to the alert day: a window past it is cut, and the
+  baseline uses earlier days only. The agent never sees the future.
+- A session records every event ID, technique ID, hop, number and clock
+  time that a tool returned. The post-check reads only that record.
+
+### Loop and guardrails (`agent/loop.py`, `agent/validate.py`)
+- The system prompt states the report schema and the rule: only facts that
+  appear in tool outputs, cited by event ID.
+- The reply is parsed into `ReportDraft` (pydantic). The post-check then
+  confirms that every cited event ID, ATT&CK ID, path hop and clock time came
+  from a tool, and that every number in the text matches a tool number to
+  the precision it is written with (a percentage may be a share ×100).
+- Weak signal: no high reason rarer than `agent.weak_tail_share` (top 1%) of
+  fit-window user-days and no anomalous hop on the alert day. Such a report
+  must say "insufficient evidence" with low severity; a report that is not
+  weak must not.
+- A failing report goes back to the model with the list of errors, up to
+  `agent.max_attempts` (3) in all. A report still failing is kept and marked
+  `flagged`. Both the first draft's check and the final one are stored, so
+  the evaluation can report both.
+
+### Providers (`agent/providers.py`)
+- `template` (default): no model. It calls baseline, timeline and graph
+  path, then `search_attack` with a query built from their outputs, and
+  writes the report from them. Used by the tests and CI.
+- `anthropic`: the official SDK, Messages API with strict tools, adaptive
+  thinking, effort `medium`, prompt caching, and server-side refusal
+  fallbacks (on by default). A refusal, a cut-off reply or a schema
+  enforcement failure that persists is a provider error, recorded in the
+  report.
+- `openai` and `ollama`: the official OpenAI SDK, Chat Completions; Ollama
+  through its OpenAI-compatible endpoint.
+- Cost comes from a price table in the config (cache writes 1.25× and reads
+  0.1× the input price); an unknown model gives no cost rather than a guess.
+
+### Evaluation (`agent/evaluate.py`)
+- `agent-evaluate` investigates every test alert (the Phase 7 top 50 per
+  day), writes each report as JSON and markdown, and reports citation
+  validity and numeric consistency with bootstrap intervals, for the first
+  draft and the final report.
+- It samples `agent.label_sample` (30) reports into
+  `eval/reports_to_label.csv`, with empty `technique_correct`, `faithful`
+  and `actionable` columns, and refuses to overwrite a sheet that has labels.
+- `agent-score-labels` gives each column's rate with a Wilson interval.
+
+### Results (template provider, `docs/results/phase9/`)
+All 750 test reports pass the post-check on the first draft (3,619 event
+citations, 2,145 technique citations, 14,624 numbers), and all 35 weak-signal
+alerts say insufficient evidence. This is true by construction for the
+template, so it tests the plumbing, not a model's faithfulness.
+
+### Runtime (16-core, 24 GB Windows laptop)
+750 reports in 44 min, 3.4 s mean per report, peak memory 2.9 GB.
+
+## Known limitations carried into Phase 10
+- No real-provider run yet: the faithfulness of a language model is
+  unmeasured until the owner runs one (it costs money).
+- The template copies the top retrieval hits as techniques, so technique
+  mapping is only as good as Phase 8's retrieval; it over-reports Brute
+  Force when a query mentions any failures.
+- The 30 human labels are pending.
+- The number check matches values, not their meaning: a correct number
+  attached to the wrong quantity passes.

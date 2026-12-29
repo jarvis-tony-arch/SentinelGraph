@@ -4,6 +4,44 @@ All notable changes are listed here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow
 [Semantic Versioning](https://semver.org/).
 
+## [0.10.0] - Phase 9: investigation agent
+
+### Added
+- `sentinelgraph investigate --user --day`: a tool-calling investigation of
+  one alert, giving a pydantic incident report and its markdown (summary,
+  severity, evidence citing event IDs, ATT&CK techniques by ID, attack path,
+  next steps, confidence).
+- Exactly four tools: `get_user_timeline` (stable event IDs),
+  `get_user_baseline`, `get_graph_path` and `search_attack` (the Phase 8
+  retriever). All are clipped to the alert day.
+- Guardrails: a post-check confirms every cited event ID, technique ID, hop,
+  clock time and number came from a tool output; failing reports are
+  regenerated with the errors (up to 3 attempts), then flagged. Weak-signal
+  alerts must be reported as "insufficient evidence".
+- Providers chosen by `SENTINELGRAPH_AGENT__PROVIDER`: `anthropic`, `openai`,
+  `ollama` (official SDKs, optional `agent` extra, `requirements-agent.lock`)
+  and an offline `template` mode for tests and CI. Anthropic requests use
+  server-side refusal fallbacks by default.
+- Cost and latency per report, from a configurable price table.
+- `sentinelgraph agent-evaluate`: citation validity and numeric consistency
+  over all test alerts, first draft and final, with bootstrap intervals;
+  writes `eval/reports_to_label.csv` (30 reports, human-label columns left
+  empty, never overwritten once labelled).
+- `sentinelgraph agent-score-labels`: rates with Wilson intervals.
+- CI runs the agent on the synthetic fixture, and the provider tests against
+  the real SDKs on Python 3.12.
+
+### Results (real LANL test window, template provider)
+- 750 of 750 reports pass the post-check on the first draft: 3,619 of 3,619
+  event citations, 2,145 of 2,145 technique citations and 14,624 of 14,624
+  numbers. True by construction for the template, so this checks the tools
+  and the post-check, not a model.
+- 35 weak-signal alerts, all reported as insufficient evidence.
+- 44 min for 750 reports (3.4 s each), peak memory 2.9 GB.
+
+### Fixed
+- Report file names are valid on Windows (LANL user names include `?`).
+
 ## [0.9.0] - Phase 8: retrieval over MITRE ATT&CK
 
 ### Added

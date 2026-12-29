@@ -71,6 +71,15 @@ streaming scoring and grounded incident reports. The full plan is in
 > (0.487) but a lower Recall@5 (0.512), because it fills the top 5 with one technique
 > family. Details: [`docs/results/phase8/`](docs/results/phase8/); reproduce with
 > `make setup-rag attack-ingest attack-evaluate`.
+>
+> **Investigation agent (Phase 9):** a tool-calling loop over four tools (timeline with
+> stable event IDs, user baseline, graph path, ATT&CK search) writes a structured incident
+> report. A post-check confirms every cited event ID, technique, hop and number came from a
+> tool output, regenerates failing reports and flags the rest, and requires "insufficient
+> evidence" on weak signals. Providers: Anthropic, OpenAI, Ollama, or an offline template.
+> With the template, all 750 test reports pass (14,624 of 14,624 numbers consistent), which
+> checks the plumbing, not a model; 30 reports await human labels. Details:
+> [`docs/results/phase9/`](docs/results/phase9/); reproduce with `make agent-evaluate`.
 
 ## Status
 
@@ -85,7 +94,7 @@ streaming scoring and grounded incident reports. The full plan is in
 | 6 | Detector suite and ensemble | ✅ Done |
 | 7 | Explainability | ✅ Done |
 | 8 | RAG over MITRE ATT&CK | ✅ Done (gold set awaiting review) |
-| 9 | Investigation agent | Planned |
+| 9 | Investigation agent | ✅ Done (template run; human labels and a real-provider run pending) |
 | 10 | Streaming detection | Planned |
 | 11 | API and SOC dashboard | Planned |
 | 12 | Documentation and presentation | Planned |
@@ -150,6 +159,9 @@ sentinelgraph attack-ingest                     # ATT&CK Enterprise -> data/atta
 sentinelgraph attack-search "many failed logons"        # top 5 techniques for a query
 sentinelgraph attack-search --user U1@DOM1 --day 17     # ... for an alert's evidence
 sentinelgraph attack-evaluate                   # Recall@5 / MRR on the gold set -> results/attack/
+sentinelgraph investigate --user U1@DOM1 --day 17       # incident report for one alert
+sentinelgraph agent-evaluate                    # reports for every test alert -> results/agent/
+sentinelgraph agent-score-labels                # score eval/reports_to_label.csv
 ```
 
 `train`, `stream` and `serve`
@@ -185,9 +197,10 @@ The LANL dataset is large and is downloaded through a short form on the LANL sit
 | `make typecheck` | strict mypy on `src/sentinelgraph` |
 | `make test` | pytest with coverage; fails below 80% |
 | `make check` | everything CI runs |
-| `make lock` | re-pin `requirements.lock`, `requirements-tracking.lock` and `requirements-rag.lock` (needs `uv`) |
+| `make lock` | re-pin `requirements.lock` and the tracking, rag and agent locks (needs `uv`) |
 | `make setup-tracking` | `make setup` plus the optional MLflow extra |
 | `make setup-rag` | `make setup` plus the optional rag extra (CPU PyTorch, sentence-transformers, FAISS) |
+| `make setup-agent` | `make setup` plus the optional agent extra (Anthropic and OpenAI SDKs) |
 
 `make setup` installs pre-commit hooks that run ruff, mypy and basic file checks
 on every commit.
@@ -205,6 +218,13 @@ plain install. The dense, hybrid and reranked modes need `make setup-rag` (or
 `pip install -r requirements-rag.lock`), which installs CPU-only PyTorch. The two
 models (about 110 MB) download from Hugging Face on first use, pinned to a revision.
 
+**Investigation agent providers (optional).** The agent runs offline with the
+template provider by default. For a language model, `make setup-agent`, then set
+`SENTINELGRAPH_AGENT__PROVIDER` to `anthropic` (with `ant auth login` or
+`ANTHROPIC_API_KEY`; default model `claude-opus-5-6`), `openai` or `ollama` (both
+need `SENTINELGRAPH_AGENT__MODEL`). Paid providers cost money per report; the cost is
+in `agent_eval.md`. See [`docs/results/phase9/`](docs/results/phase9/README.md).
+
 Changes are listed in [`CHANGELOG.md`](CHANGELOG.md).
 
 ## Project structure
@@ -219,6 +239,7 @@ src/sentinelgraph/
 ├── models/      # detectors behind one fit/score interface (IF, LOF, ECOD, COPOD, autoencoder), ensembles
 ├── explain/     # per-alert reasons (exact ECOD terms, user baselines), global view, sanity checks
 ├── attack/      # ATT&CK ingest, BM25 + dense + RRF + reranker, query builder, gold-set evaluation
+├── agent/       # investigation tools, providers, report schema, post-check, evaluation
 ├── evaluation/  # time-split harness, bootstrap CIs, reports, data profile
 ├── utils/       # structured logging, run metadata
 ├── synthetic.py # synthetic LANL-format data generator
@@ -248,6 +269,7 @@ tests/           # pytest suite and synthetic fixtures
 | learned link model (node2vec, in `build-graph` and `graph-evaluate`) | fit days 0-7, 2.37 M edges scored | 102 s | 0.93 GB |
 | `sentinelgraph attack-ingest` (Phase 8) | ATT&CK v20.2 bundle (47 MB) -> 2,372 chunks | 1.9 s (after download) | |
 | `sentinelgraph attack-evaluate` (Phase 8) | 40 gold pairs × 4 modes, models on CPU | 96 s (51 s models and embeddings) | 1.2 GB |
+| `sentinelgraph agent-evaluate` (Phase 9, template) | 750 test alerts, hybrid + reranker search | 44 min (3.4 s per report) | 2.9 GB |
 | `sentinelgraph explain` (Phase 7) | 1,100 alerts, reasons and sanity checks | 5.7 s | 0.36 GB |
 | `sentinelgraph detectors` (Phase 6) | 2,052 weight vectors on validation, then 10 methods × 2 splits, 1,000 bootstrap resamples | 4.9 min | 0.75 GB |
 

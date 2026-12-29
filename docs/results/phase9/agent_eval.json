@@ -1,0 +1,170 @@
+{
+ "summary": {
+  "reports": 750,
+  "status": {
+   "validated": 750,
+   "flagged": 0,
+   "failed": 0
+  },
+  "first_draft": {
+   "reports": 750,
+   "passed": 750,
+   "event_citations": {
+    "rate": 1.0,
+    "valid": 3619,
+    "total": 3619,
+    "ci95": [
+     1.0,
+     1.0
+    ]
+   },
+   "technique_citations": {
+    "rate": 1.0,
+    "valid": 2145,
+    "total": 2145,
+    "ci95": [
+     1.0,
+     1.0
+    ]
+   },
+   "numbers": {
+    "rate": 1.0,
+    "valid": 14624,
+    "total": 14624,
+    "ci95": [
+     1.0,
+     1.0
+    ]
+   }
+  },
+  "final": {
+   "reports": 750,
+   "passed": 750,
+   "event_citations": {
+    "rate": 1.0,
+    "valid": 3619,
+    "total": 3619,
+    "ci95": [
+     1.0,
+     1.0
+    ]
+   },
+   "technique_citations": {
+    "rate": 1.0,
+    "valid": 2145,
+    "total": 2145,
+    "ci95": [
+     1.0,
+     1.0
+    ]
+   },
+   "numbers": {
+    "rate": 1.0,
+    "valid": 14624,
+    "total": 14624,
+    "ci95": [
+     1.0,
+     1.0
+    ]
+   }
+  },
+  "mean_attempts": 1.0,
+  "weak_signal_alerts": 35,
+  "weak_reported_insufficient": 35,
+  "reports_saying_insufficient": 35,
+  "severity": {
+   "low": 35,
+   "medium": 609,
+   "high": 106,
+   "critical": 0
+  },
+  "cost_usd": {
+   "mean": 0.0,
+   "median": 0.0,
+   "p95": 0.0,
+   "total": 0.0
+  },
+  "cost_unknown": 0,
+  "latency_seconds": {
+   "mean": 3.384032,
+   "median": 3.791,
+   "p95": 5.1153,
+   "total": 2538.024
+  },
+  "input_tokens": {
+   "mean": 0.0,
+   "median": 0.0,
+   "p95": 0.0,
+   "total": 0.0
+  },
+  "output_tokens": {
+   "mean": 0.0,
+   "median": 0.0,
+   "p95": 0.0,
+   "total": 0.0
+  },
+  "tool_calls": {
+   "mean": 4.0,
+   "median": 4.0,
+   "p95": 4.0,
+   "total": 3000.0
+  },
+  "errors": []
+ },
+ "redteam_reports": "14 (14 validated)",
+ "run": {
+  "provider": "template",
+  "model": "template",
+  "split": "test",
+  "alerts_in_split": 750,
+  "alerts_investigated": 750,
+  "budget": 50,
+  "search_mode": "hybrid_rerank",
+  "max_attempts": 3,
+  "config": {
+   "provider": "template",
+   "model": null,
+   "base_url": null,
+   "effort": "medium",
+   "anthropic_fallbacks": true,
+   "max_tokens": 16000,
+   "max_turns": 12,
+   "max_attempts": 3,
+   "timeout_seconds": 300.0,
+   "timeline_limit": 60,
+   "timeline_max_days": 3,
+   "search_mode": "hybrid_rerank",
+   "search_k": 5,
+   "weak_tail_share": 0.01,
+   "label_sample": 30,
+   "seed": 0,
+   "prices": {
+    "claude-opus-5-6": [
+     4.0,
+     20.0
+    ],
+    "claude-opus-4-8": [
+     5.0,
+     25.0
+    ],
+    "claude-sonnet-5-6": [
+     2.0,
+     10.0
+    ],
+    "claude-haiku-5-5": [
+     0.1,
+     0.5
+    ]
+   }
+  },
+  "command": "sentinelgraph agent-evaluate",
+  "runtime_seconds": 2635.0,
+  "peak_rss_mb": 2867.7,
+  "sentinelgraph_version": "0.9.0",
+  "git_commit": "82fd9603f0203d5c231ab05183d78c84f4e55771"
+ },
+ "labels": {
+  "sheet": "eval/reports_to_label.csv",
+  "reports": 30
+ }
+}
