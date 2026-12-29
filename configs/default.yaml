@@ -13,6 +13,7 @@ paths:
   results_dir: results            # reports and metrics
   features_dir: data/features     # output of `sentinelgraph build-features`
   graph_dir: data/graph           # output of `sentinelgraph build-graph`
+  attack_dir: data/attack         # output of `sentinelgraph attack-ingest`
 
 data:
   nrows: null                     # null = read the whole file
@@ -104,6 +105,27 @@ explain:                          # Phase 7: alert explanations
   min_history_days: 3
   report_alerts: 20               # highest-scored alerts written out per split
   deletion_draws: 5               # random-feature draws in the deletion check
+
+attack:                           # Phase 8: retrieval over MITRE ATT&CK Enterprise
+  version: "20.2"                 # mitre/cti release tag; recorded with every result
+  url: https://raw.githubusercontent.com/mitre/cti/ATT%26CK-v{version}/enterprise-attack/enterprise-attack.json
+  sha256: 82ad877c34aa191782b1792af212b0efdd01c6bbe3d11fb570ad6765138bec49  # null to skip the check
+  chunk_words: 120                # chunks never cross a technique; the model reads 256 word pieces
+  chunk_overlap: 30
+  embedder: sentence-transformers/all-MiniLM-L6-v2
+  embedder_revision: 1110a243fdf4706b3f48f1d95db1a4f5529b4d41
+  reranker: cross-encoder/ms-marco-MiniLM-L6-v2
+  reranker_revision: 233902d25c440f23af6f7d6e94d2946bac0bee0a
+  batch_size: 64
+  bm25_k1: 1.5
+  bm25_b: 0.75
+  rrf_k: 60                       # reciprocal rank fusion constant
+  candidates: 100                 # techniques per retriever fed to fusion
+  rerank_candidates: 30           # fused techniques the cross-encoder reorders
+  top_k: 5
+  gold_file: eval/attack_gold.yaml
+  bootstrap_resamples: 1000
+  seed: 0
 
 tracking:                         # MLflow; only with `pip install -e .[tracking]`
   enabled: true

@@ -1,0 +1,367 @@
+# Gold set for ATT&CK retrieval (Phase 8): alert pattern -> expected techniques.
+#
+# STATUS: DRAFT, written by the assistant and awaiting the project owner's review.
+# Results computed on it are reported as "on the draft gold set" until
+# `reviewed` below is set to true.
+#
+# Each pair gives the structured evidence an alert would carry (top reasons,
+# authentication and logon types, Kerberos ticket requests, account kind,
+# lateral-movement path). The evaluation turns that evidence into a query with
+# `sentinelgraph.attack.query.build_query`, exactly as for a real alert, so
+# both query construction and retrieval are tested. `pattern` and `rationale`
+# are for people and are never used to build the query.
+#
+# Matching: an expected technique (T1021) is found by the technique itself or
+# any of its sub-techniques (T1021.002); an expected sub-technique only by
+# itself. Each expected technique counts once.
+#
+# Techniques are ATT&CK Enterprise v20.2 IDs.
+
+reviewed: false
+attack_version: "20.2"
+
+pairs:
+  - id: g01
+    pattern: "Many network logons to remote computers the account never used before"
+    evidence:
+      reasons: [[first_seen_destinations, high], [unique_destination_computers, high]]
+      logon_types: [Network]
+    expected: [T1021]
+    rationale: "Logging on to remote systems over the network with valid credentials is Remote Services."
+
+  - id: g02
+    pattern: "NTLM network logons to new hosts by an account that had not used NTLM before"
+    evidence:
+      reasons: [[first_seen_auth_types, high], [ntlm_share, high], [first_seen_destinations, high]]
+      auth_types: [NTLM]
+      logon_types: [Network]
+    expected: [T1550.002]
+    rationale: "A sudden switch to NTLM network logons on new hosts is the classic pass-the-hash footprint."
+
+  - id: g03
+    pattern: "The same account used from far more source computers than usual"
+    evidence:
+      reasons: [[unique_source_computers, high], [peer_destination_deviation, high]]
+      auth_types: [Kerberos]
+      logon_types: [Network]
+    expected: [T1078]
+    rationale: "One account's credentials in use on many machines points at stolen valid credentials."
+
+  - id: g04
+    pattern: "A burst of failed logons for one account within minutes"
+    evidence:
+      reasons: [[failure_burst_max, high], [failed_events, high], [failure_rate, high]]
+      auth_types: [NTLM]
+      logon_types: [Network]
+    expected: [T1110.001]
+    rationale: "Many rapid failures against a single account is password guessing."
+
+  - id: g05
+    pattern: "Failures spread over many different hosts, few per host"
+    evidence:
+      reasons: [[failed_events, high], [unique_destination_computers, high], [failure_rate, high]]
+      logon_types: [Network]
+    expected: [T1110.003]
+    rationale: "Low-and-slow failures across many targets is password spraying."
+
+  - id: g06
+    pattern: "A successful logon right after many failures"
+    evidence:
+      reasons: [[failed_events, high], [z_failed_events, high]]
+      success_after_failures: true
+    expected: [T1110, T1078]
+    rationale: "Failures ending in a success suggest a brute-force attempt that worked, then use of the account."
+
+  - id: g07
+    pattern: "Remote desktop logons to hosts the account never used before"
+    evidence:
+      reasons: [[first_seen_destinations, high]]
+      logon_types: [RemoteInteractive]
+    expected: [T1021.001]
+    rationale: "RemoteInteractive (type 10) logons are RDP."
+
+  - id: g08
+    pattern: "Remote desktop at night from a new source computer"
+    evidence:
+      reasons: [[night_share, high], [off_hours_share, high], [first_seen_src_dst_pairs, high]]
+      logon_types: [RemoteInteractive]
+    expected: [T1021.001, T1078]
+    rationale: "Off-hours RDP over a new path with a valid account."
+
+  - id: g09
+    pattern: "Service logons on remote hosts the account never used before"
+    evidence:
+      reasons: [[first_seen_destinations, high]]
+      logon_types: [Service, Network]
+    expected: [T1569.002, T1543.003]
+    rationale: "A network logon followed by a service logon on a new host is remote service creation and execution."
+
+  - id: g10
+    pattern: "Batch logons on new remote hosts"
+    evidence:
+      reasons: [[first_seen_destinations, high]]
+      logon_types: [Batch, Network]
+    expected: [T1053.005]
+    rationale: "Batch (type 4) logons are run by the Task Scheduler; on new remote hosts, remote scheduled tasks."
+
+  - id: g11
+    pattern: "A chain of logons hopping from host to host"
+    evidence:
+      reasons: [[first_seen_src_dst_pairs, high]]
+      logon_types: [Network]
+      path_hops: 4
+      path_hosts: 5
+    expected: [T1021]
+    rationale: "Successive hops between machines with remote logons are lateral movement through Remote Services."
+
+  - id: g12
+    pattern: "Network and service logons along a path of new hosts"
+    evidence:
+      reasons: [[first_seen_destinations, high], [first_seen_src_dst_pairs, high]]
+      logon_types: [Network, Service]
+      path_hops: 3
+      path_hosts: 4
+    expected: [T1570, T1021.002]
+    rationale: "Copying a tool over admin shares and starting it as a service, hop by hop."
+
+  - id: g13
+    pattern: "Many hosts touched in a short burst"
+    evidence:
+      reasons: [[unique_destination_computers, high], [burstiness, high], [destination_entropy, high]]
+      logon_types: [Network]
+    expected: [T1018, T1135]
+    rationale: "Brief contact with many hosts is enumeration of remote systems and their shares."
+
+  - id: g14
+    pattern: "Kerberos service tickets requested for many services"
+    evidence:
+      reasons: [[unique_destination_computers, high], [total_events, high]]
+      auth_types: [Kerberos]
+      orientations: [TGS]
+    expected: [T1558.003]
+    rationale: "Mass TGS requests for many service principals is Kerberoasting."
+
+  - id: g15
+    pattern: "Ticket-granting ticket requests for many accounts, with failures"
+    evidence:
+      reasons: [[cross_user_events, high], [failed_events, high]]
+      auth_types: [Kerberos]
+      orientations: [TGT]
+    expected: [T1558.004]
+    rationale: "TGT requests across many accounts from one source fit AS-REP roasting."
+
+  - id: g16
+    pattern: "Kerberos service tickets used on rarely used hosts with no ticket-granting request"
+    evidence:
+      reasons: [[first_seen_destinations, high], [rare_destinations, high]]
+      auth_types: [Kerberos]
+      orientations: [TGS]
+    expected: [T1558.001, T1558.002]
+    rationale: "Service tickets without a preceding TGT request suggest forged tickets (golden or silver). Hard by design."
+
+  - id: g17
+    pattern: "One source computer authenticating as many different accounts"
+    evidence:
+      reasons: [[cross_user_events, high]]
+      auth_types: [NTLM]
+      logon_types: [Network]
+    expected: [T1003, T1078]
+    rationale: "Many accounts used from one host suggests credentials dumped there and reused."
+
+  - id: g18
+    pattern: "Logons with explicitly supplied alternate credentials"
+    evidence:
+      reasons: [[cross_user_events, high]]
+      logon_types: [NewCredentials]
+    expected: [T1134]
+    rationale: "NewCredentials (type 9) is runas /netonly or a made token: access token manipulation."
+
+  - id: g19
+    pattern: "A local account logging on to remote hosts"
+    evidence:
+      reasons: [[first_seen_destinations, high]]
+      auth_types: [NTLM]
+      logon_types: [Network]
+      account: local
+    expected: [T1078.003]
+    rationale: "Remote logons with a local (non-domain) account are Valid Accounts: Local Accounts."
+
+  - id: g20
+    pattern: "A computer account authenticating with NTLM to many new hosts"
+    evidence:
+      reasons: [[first_seen_destinations, high], [ntlm_share, high]]
+      auth_types: [NTLM]
+      logon_types: [Network]
+      account: machine
+    expected: [T1557]
+    rationale: "A machine account's NTLM authentication showing up on many hosts fits NTLM relay. Debatable."
+
+  - id: g21
+    pattern: "Off-hours activity far above the account's own history"
+    evidence:
+      reasons: [[off_hours_share, high], [z_total_events, high], [day_type_volume_ratio, high]]
+    expected: [T1078]
+    rationale: "A normal account behaving abnormally at odd hours suggests someone else is using it."
+
+  - id: g22
+    pattern: "Far more hosts than peer accounts on the same computer"
+    evidence:
+      reasons: [[peer_destination_deviation, high], [z_unique_destinations, high]]
+      logon_types: [Network]
+    expected: [T1078, T1021]
+    rationale: "Reaching far beyond one's peers with valid credentials over remote logons."
+
+  - id: g23
+    pattern: "Logons with cached domain credentials on workstations the account never used"
+    evidence:
+      reasons: [[first_seen_destinations, high]]
+      logon_types: [CachedInteractive]
+    expected: [T1078.002]
+    rationale: "Cached interactive logons use domain credentials offline: Valid Accounts: Domain Accounts."
+
+  - id: g24
+    pattern: "The MSV1_0 package and NTLM newly used on a host"
+    evidence:
+      reasons: [[first_seen_auth_types, high], [unique_authentication_types, high]]
+      auth_types: [MICROSOFT_AUTHENTICATION_PACKAGE_V1_0, NTLM]
+    expected: [T1550.002]
+    rationale: "Authenticating with NTLM hashes through MSV1_0 rather than Kerberos is pass the hash."
+
+  - id: g25
+    pattern: "Failures for many accounts against one host"
+    evidence:
+      reasons: [[cross_user_events, high], [failed_events, high], [failure_burst_max, high]]
+      logon_types: [Network]
+    expected: [T1110.004, T1110.003]
+    rationale: "Many accounts tried against one service is credential stuffing or spraying."
+
+  - id: g26
+    pattern: "Remote desktop to many hosts from one account"
+    evidence:
+      reasons: [[unique_destination_computers, high], [z_unique_destinations, high]]
+      logon_types: [RemoteInteractive]
+    expected: [T1021.001]
+    rationale: "RDP to many machines at once."
+
+  - id: g27
+    pattern: "NTLM network logons to many hosts at night"
+    evidence:
+      reasons: [[night_share, high], [unique_destination_computers, high], [ntlm_share, high]]
+      auth_types: [NTLM]
+      logon_types: [Network]
+    expected: [T1550.002, T1078]
+    rationale: "NTLM spread at night across hosts: alternate authentication material or stolen credentials."
+
+  - id: g28
+    pattern: "Workstation unlocks on computers the account never used"
+    evidence:
+      reasons: [[first_seen_destinations, high]]
+      logon_types: [Unlock]
+    expected: [T1078]
+    rationale: "Someone unlocking unfamiliar machines with this account's credentials."
+
+  - id: g29
+    pattern: "A path of remote desktop hops"
+    evidence:
+      reasons: [[first_seen_src_dst_pairs, high]]
+      logon_types: [RemoteInteractive]
+      path_hops: 3
+      path_hosts: 4
+    expected: [T1021.001]
+    rationale: "Chained RDP sessions between hosts."
+
+  - id: g30
+    pattern: "Batch logons on many hosts at night"
+    evidence:
+      reasons: [[night_share, high], [unique_destination_computers, high]]
+      logon_types: [Batch]
+    expected: [T1053.005]
+    rationale: "Scheduled tasks firing across many hosts in the quiet hours."
+
+  - id: g31
+    pattern: "NTLM network and service logons over new source-to-destination pairs"
+    evidence:
+      reasons: [[first_seen_src_dst_pairs, high]]
+      auth_types: [NTLM]
+      logon_types: [Service, Network]
+    expected: [T1569.002, T1021.002]
+    rationale: "The PsExec pattern - admin share over SMB, then a service on the target."
+
+  - id: g32
+    pattern: "Kerberos service tickets from new source computers"
+    evidence:
+      reasons: [[first_seen_src_dst_pairs, high], [unique_source_computers, high]]
+      auth_types: [Kerberos]
+      orientations: [TGS]
+    expected: [T1550.003]
+    rationale: "An account's Kerberos tickets presented from machines it never used: pass the ticket."
+
+  - id: g33
+    pattern: "Failed Kerberos ticket-granting requests for many accounts"
+    evidence:
+      reasons: [[failed_events, high], [cross_user_events, high], [failure_rate, high]]
+      auth_types: [Kerberos]
+      orientations: [TGT]
+    expected: [T1110.003]
+    rationale: "Pre-authentication failures across many accounts is password spraying over Kerberos."
+
+  - id: g34
+    pattern: "Spread over many new hosts with high volume"
+    evidence:
+      reasons: [[destination_entropy, high], [first_seen_destinations, high], [total_events, high]]
+      logon_types: [Network]
+    expected: [T1021]
+    rationale: "Broad new remote access in one day."
+
+  - id: g35
+    pattern: "Logons as other accounts along a path of new hosts"
+    evidence:
+      reasons: [[cross_user_events, high], [first_seen_destinations, high]]
+      logon_types: [Network]
+      path_hops: 2
+      path_hosts: 3
+    expected: [T1078, T1021]
+    rationale: "Moving laterally with other users' valid credentials."
+
+  - id: g36
+    pattern: "Remote desktop success after failures"
+    evidence:
+      reasons: [[failed_events, high]]
+      logon_types: [RemoteInteractive]
+      success_after_failures: true
+    expected: [T1110, T1021.001]
+    rationale: "Guessing an RDP password until it works."
+
+  - id: g37
+    pattern: "Negotiate network logons to many new hosts over new paths"
+    evidence:
+      reasons: [[first_seen_destinations, high], [unique_destination_computers, high], [first_seen_src_dst_pairs, high]]
+      auth_types: [Negotiate]
+      logon_types: [Network]
+    expected: [T1021.002]
+    rationale: "Network logons to many machines' file shares is SMB/Windows Admin Shares."
+
+  - id: g38
+    pattern: "Many logon types and authentication protocols, one of them new"
+    evidence:
+      reasons: [[unique_logon_types, high], [unique_authentication_types, high], [first_seen_auth_types, high]]
+    expected: [T1550]
+    rationale: "New authentication material in use alongside the usual: Use Alternate Authentication Material."
+
+  - id: g39
+    pattern: "A domain account used from many new computers"
+    evidence:
+      reasons: [[unique_source_computers, high], [first_seen_src_dst_pairs, high]]
+      auth_types: [Kerberos]
+      logon_types: [Network, Interactive]
+    expected: [T1078.002]
+    rationale: "A domain account's credentials in use on many machines."
+
+  - id: g40
+    pattern: "A built-in system account logging on to a remote host"
+    evidence:
+      reasons: [[first_seen_destinations, high]]
+      logon_types: [Network]
+      account: system
+    expected: [T1078.001]
+    rationale: "Built-in accounts used for remote logons are Valid Accounts: Default Accounts."

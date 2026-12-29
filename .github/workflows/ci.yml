@@ -42,6 +42,20 @@ jobs:
         run: .venv/bin/sentinelgraph detectors --synthetic --no-track
       - name: Alert explanations and sanity checks on synthetic data
         run: .venv/bin/sentinelgraph explain --synthetic
+      - name: ATT&CK ingest and BM25 search on the STIX fixture
+        run: |
+          .venv/bin/sentinelgraph attack-ingest --source tests/fixtures/attack_mini.json --attack-dir /tmp/attack
+          .venv/bin/sentinelgraph attack-search "many failed logons" --mode bm25 --attack-dir /tmp/attack
+      # The optional rag extra (CPU PyTorch, sentence-transformers, FAISS), on
+      # one Python version: install it from its own lock, then run the real
+      # embedder and reranker on the fixture.
+      - name: Dense retrieval and reranking (optional rag extra)
+        if: matrix.python-version == '3.12'
+        run: |
+          .venv/bin/python -m pip install -r requirements-rag.lock
+          .venv/bin/python -m pip check
+          .venv/bin/python -m pytest tests/test_attack.py --no-cov -q
+          .venv/bin/sentinelgraph attack-search "password tried against many accounts" --attack-dir /tmp/attack
       # The optional MLflow extra, on one Python version: install it from its
       # own lock, then run its test and a tracked run.
       - name: MLflow tracking (optional extra)

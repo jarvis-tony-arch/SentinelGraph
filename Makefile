@@ -16,6 +16,7 @@ CLI := $(BIN)/sentinelgraph
         ingest ingest-synthetic profile features train evaluate evaluate-synthetic \
         ablate ablate-synthetic graph graph-evaluate graph-synthetic attack-paths \
         attack-paths-learned detectors detectors-synthetic setup-tracking explain explain-synthetic \
+        setup-rag attack-ingest attack-evaluate attack-fixture \
         serve dashboard clean
 
 help:  ## List targets
@@ -31,10 +32,16 @@ setup:  ## Create .venv and install pinned dependencies + git hooks
 setup-tracking: setup  ## As setup, plus the optional MLflow tracking extra
 	$(BIN)/python -m pip install -r requirements-tracking.lock
 
-lock:  ## Re-pin all dependencies into requirements.lock and requirements-tracking.lock (needs uv)
+setup-rag: setup  ## As setup, plus the optional rag extra (CPU PyTorch, sentence-transformers, FAISS)
+	$(BIN)/python -m pip install -r requirements-rag.lock
+
+lock:  ## Re-pin requirements.lock, requirements-tracking.lock and requirements-rag.lock (needs uv)
 	uv pip compile pyproject.toml --extra dev --universal --python-version 3.12 -o requirements.lock
 	uv pip compile pyproject.toml --extra dev --extra tracking --universal --python-version 3.12 \
 		-o requirements-tracking.lock
+	uv pip compile pyproject.toml --extra dev --extra rag --universal --python-version 3.12 \
+		--index-url https://pypi.org/simple --extra-index-url https://download.pytorch.org/whl/cpu \
+		--index-strategy unsafe-best-match --emit-index-url -o requirements-rag.lock
 
 lint:  ## Ruff lint + format check
 	$(BIN)/ruff check .
@@ -113,6 +120,17 @@ graph-synthetic:  ## Graph comparison and attack paths on the synthetic fixture
 	$(CLI) graph-evaluate --synthetic
 	$(CLI) attack-paths --synthetic
 	$(CLI) attack-paths --synthetic --model learned
+
+attack-ingest:  ## Download ATT&CK Enterprise (attack.version) and chunk it -> data/attack/
+	$(CLI) attack-ingest
+
+attack-evaluate:  ## Recall@5 and MRR of BM25 / dense / hybrid / + reranker -> results/attack/
+	$(CLI) attack-evaluate
+
+attack-fixture:  ## BM25 retrieval on the small STIX fixture (no download, no models)
+	$(CLI) attack-ingest --source tests/fixtures/attack_mini.json --attack-dir results/attack_fixture
+	$(CLI) attack-search "network logons to many new remote hosts" --mode bm25 \
+		--attack-dir results/attack_fixture
 
 serve:  ## Phase 11
 	$(CLI) serve

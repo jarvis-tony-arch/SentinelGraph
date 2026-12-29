@@ -47,3 +47,6 @@ mlartifacts/
 
 # Ingested Parquet (derived from LANL data)
 data/parquet/
+
+# ATT&CK corpus, bundle and embedding cache (`sentinelgraph attack-ingest`)
+data/attack/

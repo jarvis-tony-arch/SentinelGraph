@@ -42,6 +42,13 @@ dev = [
 tracking = [
     "mlflow==3.19.0",
 ]
+# Dense retrieval and reranking over ATT&CK (Phase 8): optional,
+# `pip install -r requirements-rag.lock` (CPU-only PyTorch).
+rag = [
+    "faiss-cpu==1.16.1",
+    "sentence-transformers==6.3.0",
+    "torch==2.16.0",
+]
 
 [project.scripts]
 sentinelgraph = "sentinelgraph.cli:app"
@@ -89,5 +96,5 @@ strict = true
 plugins = ["pydantic.mypy"]
 
 [[tool.mypy.overrides]]
-module = ["sklearn.*", "joblib.*", "pyarrow.*", "scipy.*", "networkx.*", "gensim.*", "pyod.*", "mlflow.*"]
+module = ["sklearn.*", "joblib.*", "pyarrow.*", "scipy.*", "networkx.*", "gensim.*", "pyod.*", "mlflow.*", "faiss.*", "sentence_transformers.*"]
 ignore_missing_imports = true

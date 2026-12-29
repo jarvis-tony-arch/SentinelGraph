@@ -1,0 +1,451 @@
+{
+ "type": "bundle",
+ "id": "bundle--50ed83a9-ea7d-5e09-80ee-4d132d593615",
+ "spec_version": "2.0",
+ "objects": [
+  {
+   "type": "x-mitre-tactic",
+   "id": "x-mitre-tactic--f0500f83-405c-5586-a290-5336cb0133ab",
+   "name": "Lateral Movement",
+   "x_mitre_shortname": "lateral-movement",
+   "description": "Fixture tactic Lateral Movement.",
+   "external_references": [
+    {
+     "source_name": "mitre-attack",
+     "external_id": "TA0008",
+     "url": "https://attack.mitre.org/tactics/TA0008"
+    }
+   ]
+  },
+  {
+   "type": "x-mitre-tactic",
+   "id": "x-mitre-tactic--949d3ff1-eca9-593e-a947-0faed07a64db",
+   "name": "Credential Access",
+   "x_mitre_shortname": "credential-access",
+   "description": "Fixture tactic Credential Access.",
+   "external_references": [
+    {
+     "source_name": "mitre-attack",
+     "external_id": "TA0006",
+     "url": "https://attack.mitre.org/tactics/TA0006"
+    }
+   ]
+  },
+  {
+   "type": "x-mitre-tactic",
+   "id": "x-mitre-tactic--a0ddb03e-1bee-5771-a20e-4930350b90c2",
+   "name": "Initial Access",
+   "x_mitre_shortname": "initial-access",
+   "description": "Fixture tactic Initial Access.",
+   "external_references": [
+    {
+     "source_name": "mitre-attack",
+     "external_id": "TA0001",
+     "url": "https://attack.mitre.org/tactics/TA0001"
+    }
+   ]
+  },
+  {
+   "type": "x-mitre-tactic",
+   "id": "x-mitre-tactic--a70ee75e-3da2-51b3-98fa-4aeec58ad5f9",
+   "name": "Persistence",
+   "x_mitre_shortname": "persistence",
+   "description": "Fixture tactic Persistence.",
+   "external_references": [
+    {
+     "source_name": "mitre-attack",
+     "external_id": "TA0003",
+     "url": "https://attack.mitre.org/tactics/TA0003"
+    }
+   ]
+  },
+  {
+   "type": "x-mitre-tactic",
+   "id": "x-mitre-tactic--a03f56b7-399d-5a60-b05f-bdef401a4120",
+   "name": "Discovery",
+   "x_mitre_shortname": "discovery",
+   "description": "Fixture tactic Discovery.",
+   "external_references": [
+    {
+     "source_name": "mitre-attack",
+     "external_id": "TA0007",
+     "url": "https://attack.mitre.org/tactics/TA0007"
+    }
+   ]
+  },
+  {
+   "type": "x-mitre-tactic",
+   "id": "x-mitre-tactic--0920fec0-040e-5ae7-aef3-e6a4860063af",
+   "name": "Defense Evasion",
+   "x_mitre_shortname": "defense-evasion",
+   "description": "Fixture tactic Defense Evasion.",
+   "external_references": [
+    {
+     "source_name": "mitre-attack",
+     "external_id": "TA0005",
+     "url": "https://attack.mitre.org/tactics/TA0005"
+    }
+   ]
+  },
+  {
+   "type": "x-mitre-tactic",
+   "id": "x-mitre-tactic--cd8c1615-6009-549b-9c40-11eb3f58f52c",
+   "name": "Execution",
+   "x_mitre_shortname": "execution",
+   "description": "Fixture tactic Execution.",
+   "external_references": [
+    {
+     "source_name": "mitre-attack",
+     "external_id": "TA0002",
+     "url": "https://attack.mitre.org/tactics/TA0002"
+    }
+   ]
+  },
+  {
+   "type": "attack-pattern",
+   "id": "attack-pattern--c7d57923-a8b5-5a70-8042-8648942974bb",
+   "name": "Remote Services",
+   "description": "Adversaries may use valid accounts to log into a service that accepts remote connections, such as remote desktop or SMB, and then act as the logged-on user on the remote computer.",
+   "kill_chain_phases": [
+    {
+     "kill_chain_name": "mitre-attack",
+     "phase_name": "lateral-movement"
+    }
+   ],
+   "external_references": [
+    {
+     "source_name": "mitre-attack",
+     "external_id": "T1021",
+     "url": "https://attack.mitre.org/techniques/T1021"
+    }
+   ],
+   "x_mitre_platforms": [
+    "Windows"
+   ],
+   "x_mitre_is_subtechnique": false,
+   "revoked": false,
+   "x_mitre_deprecated": false
+  },
+  {
+   "type": "attack-pattern",
+   "id": "attack-pattern--c02a0535-f4a8-5bf8-8260-6ef6b5c8227c",
+   "name": "Remote Desktop Protocol",
+   "description": "Adversaries may log into a computer using the Remote Desktop Protocol (RDP) with a valid account. RDP gives an interactive graphical session on the remote system.",
+   "kill_chain_phases": [
+    {
+     "kill_chain_name": "mitre-attack",
+     "phase_name": "lateral-movement"
+    }
+   ],
+   "external_references": [
+    {
+     "source_name": "mitre-attack",
+     "external_id": "T1021.001",
+     "url": "https://attack.mitre.org/techniques/T1021/001"
+    }
+   ],
+   "x_mitre_platforms": [
+    "Windows"
+   ],
+   "x_mitre_is_subtechnique": true,
+   "revoked": false,
+   "x_mitre_deprecated": false
+  },
+  {
+   "type": "relationship",
+   "id": "relationship--b1eea3db-3f84-5360-a652-153d9ba7c988",
+   "relationship_type": "subtechnique-of",
+   "source_ref": "attack-pattern--c02a0535-f4a8-5bf8-8260-6ef6b5c8227c",
+   "target_ref": "attack-pattern--c7d57923-a8b5-5a70-8042-8648942974bb"
+  },
+  {
+   "type": "attack-pattern",
+   "id": "attack-pattern--5d140b0f-1f89-54c6-8ebf-f3716162df34",
+   "name": "SMB/Windows Admin Shares",
+   "description": "Adversaries may interact with remote network shares using Server Message Block (SMB), such as the hidden administrative shares C$ and ADMIN$, to copy files and move laterally. See [Valid Accounts](https://attack.mitre.org/techniques/T1078).(Citation: Fixture)",
+   "kill_chain_phases": [
+    {
+     "kill_chain_name": "mitre-attack",
+     "phase_name": "lateral-movement"
+    }
+   ],
+   "external_references": [
+    {
+     "source_name": "mitre-attack",
+     "external_id": "T1021.002",
+     "url": "https://attack.mitre.org/techniques/T1021/002"
+    }
+   ],
+   "x_mitre_platforms": [
+    "Windows"
+   ],
+   "x_mitre_is_subtechnique": true,
+   "revoked": false,
+   "x_mitre_deprecated": false
+  },
+  {
+   "type": "relationship",
+   "id": "relationship--8569d39b-d886-5f71-b6b4-f0512a72e121",
+   "relationship_type": "subtechnique-of",
+   "source_ref": "attack-pattern--5d140b0f-1f89-54c6-8ebf-f3716162df34",
+   "target_ref": "attack-pattern--c7d57923-a8b5-5a70-8042-8648942974bb"
+  },
+  {
+   "type": "attack-pattern",
+   "id": "attack-pattern--f1781311-2f44-5446-8eed-fce7bc819e13",
+   "name": "Valid Accounts",
+   "description": "Adversaries may obtain and abuse credentials of existing accounts to gain access, persist, or move between systems while blending in with normal user activity.",
+   "kill_chain_phases": [
+    {
+     "kill_chain_name": "mitre-attack",
+     "phase_name": "defense-evasion"
+    },
+    {
+     "kill_chain_name": "mitre-attack",
+     "phase_name": "persistence"
+    },
+    {
+     "kill_chain_name": "mitre-attack",
+     "phase_name": "initial-access"
+    }
+   ],
+   "external_references": [
+    {
+     "source_name": "mitre-attack",
+     "external_id": "T1078",
+     "url": "https://attack.mitre.org/techniques/T1078"
+    }
+   ],
+   "x_mitre_platforms": [
+    "Windows"
+   ],
+   "x_mitre_is_subtechnique": false,
+   "revoked": false,
+   "x_mitre_deprecated": false
+  },
+  {
+   "type": "attack-pattern",
+   "id": "attack-pattern--813e96e7-f212-5b93-84bb-5f71097befa2",
+   "name": "Brute Force",
+   "description": "Adversaries may use brute force techniques to gain access to accounts when passwords are unknown, producing many failed authentication attempts.",
+   "kill_chain_phases": [
+    {
+     "kill_chain_name": "mitre-attack",
+     "phase_name": "credential-access"
+    }
+   ],
+   "external_references": [
+    {
+     "source_name": "mitre-attack",
+     "external_id": "T1110",
+     "url": "https://attack.mitre.org/techniques/T1110"
+    }
+   ],
+   "x_mitre_platforms": [
+    "Windows"
+   ],
+   "x_mitre_is_subtechnique": false,
+   "revoked": false,
+   "x_mitre_deprecated": false
+  },
+  {
+   "type": "attack-pattern",
+   "id": "attack-pattern--51958a9f-0cb7-5da5-8d6e-89b2b08cde70",
+   "name": "Password Spraying",
+   "description": "Adversaries may try one or a few common passwords against many different accounts to avoid account lockouts, producing failures spread across many accounts.",
+   "kill_chain_phases": [
+    {
+     "kill_chain_name": "mitre-attack",
+     "phase_name": "credential-access"
+    }
+   ],
+   "external_references": [
+    {
+     "source_name": "mitre-attack",
+     "external_id": "T1110.003",
+     "url": "https://attack.mitre.org/techniques/T1110/003"
+    }
+   ],
+   "x_mitre_platforms": [
+    "Windows"
+   ],
+   "x_mitre_is_subtechnique": true,
+   "revoked": false,
+   "x_mitre_deprecated": false
+  },
+  {
+   "type": "relationship",
+   "id": "relationship--ac8f81df-4612-5042-b3eb-65210059401d",
+   "relationship_type": "subtechnique-of",
+   "source_ref": "attack-pattern--51958a9f-0cb7-5da5-8d6e-89b2b08cde70",
+   "target_ref": "attack-pattern--813e96e7-f212-5b93-84bb-5f71097befa2"
+  },
+  {
+   "type": "attack-pattern",
+   "id": "attack-pattern--19933128-c61b-5728-b3a8-17e4a68e664d",
+   "name": "Pass the Hash",
+   "description": "Adversaries may authenticate with stolen NTLM password hashes instead of the cleartext password, bypassing normal access controls.",
+   "kill_chain_phases": [
+    {
+     "kill_chain_name": "mitre-attack",
+     "phase_name": "defense-evasion"
+    },
+    {
+     "kill_chain_name": "mitre-attack",
+     "phase_name": "lateral-movement"
+    }
+   ],
+   "external_references": [
+    {
+     "source_name": "mitre-attack",
+     "external_id": "T1550.002",
+     "url": "https://attack.mitre.org/techniques/T1550/002"
+    }
+   ],
+   "x_mitre_platforms": [
+    "Windows"
+   ],
+   "x_mitre_is_subtechnique": true,
+   "revoked": false,
+   "x_mitre_deprecated": false
+  },
+  {
+   "type": "attack-pattern",
+   "id": "attack-pattern--fc59d83a-a551-549f-b773-1877826190cc",
+   "name": "Remote System Discovery",
+   "description": "Adversaries may try to get a listing of other systems on the network by name or address, touching many hosts in a short time.",
+   "kill_chain_phases": [
+    {
+     "kill_chain_name": "mitre-attack",
+     "phase_name": "discovery"
+    }
+   ],
+   "external_references": [
+    {
+     "source_name": "mitre-attack",
+     "external_id": "T1018",
+     "url": "https://attack.mitre.org/techniques/T1018"
+    }
+   ],
+   "x_mitre_platforms": [
+    "Windows"
+   ],
+   "x_mitre_is_subtechnique": false,
+   "revoked": false,
+   "x_mitre_deprecated": false
+  },
+  {
+   "type": "attack-pattern",
+   "id": "attack-pattern--71c336e4-7383-5604-a4dc-247d778f6c82",
+   "name": "Scheduled Task",
+   "description": "Adversaries may abuse the Windows Task Scheduler to run programs at system startup or on a schedule, including on remote computers. Scheduled jobs log on with a batch logon.",
+   "kill_chain_phases": [
+    {
+     "kill_chain_name": "mitre-attack",
+     "phase_name": "execution"
+    },
+    {
+     "kill_chain_name": "mitre-attack",
+     "phase_name": "persistence"
+    }
+   ],
+   "external_references": [
+    {
+     "source_name": "mitre-attack",
+     "external_id": "T1053.005",
+     "url": "https://attack.mitre.org/techniques/T1053/005"
+    }
+   ],
+   "x_mitre_platforms": [
+    "Windows"
+   ],
+   "x_mitre_is_subtechnique": true,
+   "revoked": false,
+   "x_mitre_deprecated": false
+  },
+  {
+   "type": "attack-pattern",
+   "id": "attack-pattern--ddc51831-e2dc-5984-8b99-c613bfdf9533",
+   "name": "Revoked Fixture Technique",
+   "description": "This technique was revoked and must not be indexed.",
+   "kill_chain_phases": [
+    {
+     "kill_chain_name": "mitre-attack",
+     "phase_name": "discovery"
+    }
+   ],
+   "external_references": [
+    {
+     "source_name": "mitre-attack",
+     "external_id": "T9999",
+     "url": "https://attack.mitre.org/techniques/T9999"
+    }
+   ],
+   "x_mitre_platforms": [
+    "Windows"
+   ],
+   "x_mitre_is_subtechnique": false,
+   "revoked": true,
+   "x_mitre_deprecated": false
+  },
+  {
+   "type": "attack-pattern",
+   "id": "attack-pattern--a828d098-3361-596c-9a35-4be35cc5b2d4",
+   "name": "Deprecated Fixture Technique",
+   "description": "This technique was deprecated and must not be indexed.",
+   "kill_chain_phases": [
+    {
+     "kill_chain_name": "mitre-attack",
+     "phase_name": "discovery"
+    }
+   ],
+   "external_references": [
+    {
+     "source_name": "mitre-attack",
+     "external_id": "T9998",
+     "url": "https://attack.mitre.org/techniques/T9998"
+    }
+   ],
+   "x_mitre_platforms": [
+    "Windows"
+   ],
+   "x_mitre_is_subtechnique": false,
+   "revoked": false,
+   "x_mitre_deprecated": true
+  },
+  {
+   "type": "x-mitre-data-component",
+   "id": "x-mitre-data-component--b6600398-3b1e-57f8-9885-cc40397bb192",
+   "name": "Logon Session Creation",
+   "description": "Fixture data component."
+  },
+  {
+   "type": "x-mitre-analytic",
+   "id": "x-mitre-analytic--7dd0514a-8b99-5e50-b391-b9bb96fcdc0e",
+   "name": "Analytic fixture",
+   "description": "Monitor network logons (logon type 3) to many hosts the account never used before, correlated with admin share access.",
+   "x_mitre_log_source_references": [
+    {
+     "x_mitre_data_component_ref": "x-mitre-data-component--b6600398-3b1e-57f8-9885-cc40397bb192",
+     "name": "WinEventLog:Security",
+     "channel": "EventCode=4624"
+    }
+   ]
+  },
+  {
+   "type": "x-mitre-detection-strategy",
+   "id": "x-mitre-detection-strategy--5c48bb8c-bfbf-56ee-9aeb-002ca1255521",
+   "name": "Detection of lateral movement over admin shares",
+   "x_mitre_analytic_refs": [
+    "x-mitre-analytic--7dd0514a-8b99-5e50-b391-b9bb96fcdc0e"
+   ]
+  },
+  {
+   "type": "relationship",
+   "id": "relationship--4935d2a7-9d37-5fe3-bd11-f72df55864cd",
+   "relationship_type": "detects",
+   "source_ref": "x-mitre-detection-strategy--5c48bb8c-bfbf-56ee-9aeb-002ca1255521",
+   "target_ref": "attack-pattern--5d140b0f-1f89-54c6-8ebf-f3716162df34"
+  }
+ ]
+}

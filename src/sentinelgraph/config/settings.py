@@ -82,6 +82,7 @@ class PathsConfig(_Section):
     results_dir: Path = Path("results")
     features_dir: Path = Path("data/features")
     graph_dir: Path = Path("data/graph")
+    attack_dir: Path = Path("data/attack")
 
     @field_validator("*", mode="after")
     @classmethod
@@ -280,6 +281,47 @@ class ExplainConfig(_Section):
     deletion_draws: int = Field(default=5, ge=1)  # random-feature draws in the deletion check
 
 
+class AttackConfig(_Section):
+    """Phase 8 retrieval over MITRE ATT&CK Enterprise."""
+
+    # validate_default: also resolve the default gold_file against the repo root.
+    model_config = ConfigDict(extra="forbid", validate_assignment=True, validate_default=True)
+
+    version: str = "20.2"  # ATT&CK release (a mitre/cti tag), recorded with every result
+    url: str = (
+        "https://raw.githubusercontent.com/mitre/cti/ATT%26CK-v{version}/"
+        "enterprise-attack/enterprise-attack.json"
+    )
+    sha256: str | None = "82ad877c34aa191782b1792af212b0efdd01c6bbe3d11fb570ad6765138bec49"
+    chunk_words: int = Field(default=120, ge=20)  # all-MiniLM-L6-v2 reads 256 word pieces
+    chunk_overlap: int = Field(default=30, ge=0)
+    embedder: str = "sentence-transformers/all-MiniLM-L6-v2"
+    embedder_revision: str = "1110a243fdf4706b3f48f1d95db1a4f5529b4d41"
+    reranker: str = "cross-encoder/ms-marco-MiniLM-L6-v2"
+    reranker_revision: str = "233902d25c440f23af6f7d6e94d2946bac0bee0a"
+    batch_size: int = Field(default=64, ge=1)
+    bm25_k1: float = Field(default=1.5, gt=0)
+    bm25_b: float = Field(default=0.75, ge=0, le=1)
+    rrf_k: int = Field(default=60, ge=1)  # reciprocal rank fusion constant (Cormack et al.)
+    candidates: int = Field(default=100, ge=1)  # techniques per retriever fed to fusion
+    rerank_candidates: int = Field(default=30, ge=1)  # fused techniques the reranker reorders
+    top_k: int = Field(default=5, ge=1)
+    gold_file: Path = Path("eval/attack_gold.yaml")
+    bootstrap_resamples: int = Field(default=1000, ge=100)
+    seed: int = 0
+
+    @field_validator("gold_file", mode="after")
+    @classmethod
+    def _resolve(cls, value: Path) -> Path:
+        return value if value.is_absolute() else PROJECT_ROOT / value
+
+    @model_validator(mode="after")
+    def _overlap_below_chunk(self) -> "AttackConfig":
+        if self.chunk_overlap >= self.chunk_words:
+            raise ValueError("attack.chunk_overlap must be smaller than attack.chunk_words")
+        return self
+
+
 class TrackingConfig(_Section):
     """MLflow tracking; used only when the optional ``tracking`` extra is installed."""
 
@@ -316,6 +358,7 @@ class Settings(BaseSettings):
     detectors: DetectorsConfig = Field(default_factory=DetectorsConfig)
     tracking: TrackingConfig = Field(default_factory=TrackingConfig)
     explain: ExplainConfig = Field(default_factory=ExplainConfig)
+    attack: AttackConfig = Field(default_factory=AttackConfig)
     logging: LoggingConfig = Field(default_factory=LoggingConfig)
 
     @classmethod

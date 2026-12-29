@@ -712,6 +712,159 @@ def explain(
         typer.echo("Wrote " + ", ".join(str(p) for p in paths.values()))
 
 
+AttackDirOption = Annotated[
+    Path | None,
+    typer.Option(help="ATT&CK corpus folder (default: paths.attack_dir, data/attack)."),
+]
+
+
+@app.command("attack-ingest")
+def attack_ingest(
+    config: ConfigOption = None,
+    source: Annotated[
+        Path | None,
+        typer.Option(help="A local STIX bundle instead of downloading the configured release."),
+    ] = None,
+    attack_dir: AttackDirOption = None,
+    verbose: VerboseOption = False,
+    json_logs: JsonLogsOption = False,
+) -> None:
+    """Download MITRE ATT&CK Enterprise and chunk it by technique (Phase 8).
+
+    Fetches the release named by attack.version from the mitre/cti repository
+    (kept under <attack_dir>/raw and checked against attack.sha256), then
+    writes techniques.json, chunks.json and manifest.json.
+    """
+    import json
+
+    from sentinelgraph.attack.corpus import ingest_attack
+
+    settings = _init(config, verbose, json_logs)
+    target = attack_dir or settings.paths.attack_dir
+    try:
+        manifest = ingest_attack(settings.attack, target, source)
+    except (OSError, ValueError) as exc:
+        typer.echo(f"{exc}", err=True)
+        raise typer.Exit(code=1) from exc
+    typer.echo(json.dumps(manifest, indent=2))
+
+
+ModeOption = Annotated[
+    str,
+    typer.Option(help="bm25, dense, hybrid or hybrid_rerank (dense modes need the rag extra)."),
+]
+
+
+@app.command("attack-search")
+def attack_search(
+    query: Annotated[str | None, typer.Argument(help="Free-text query.")] = None,
+    config: ConfigOption = None,
+    user: Annotated[
+        str | None, typer.Option(help="Build the query from this user-day's alert evidence.")
+    ] = None,
+    day: Annotated[int | None, typer.Option(help="The day of --user.")] = None,
+    mode: ModeOption = "hybrid_rerank",
+    k: Annotated[int | None, typer.Option("-k", help="Techniques to return.")] = None,
+    attack_dir: AttackDirOption = None,
+    synthetic: SyntheticEvalOption = False,
+    parquet_dir: ParquetDirOption = None,
+    features_dir: FeaturesDirOption = None,
+    json_output: Annotated[bool, typer.Option("--json", help="Print JSON.")] = False,
+    verbose: VerboseOption = False,
+    json_logs: JsonLogsOption = False,
+) -> None:
+    """Search ATT&CK techniques for a query or for an alert's evidence (Phase 8).
+
+    With --user and --day, the query is built from that user-day's top reasons
+    (Phase 7) and its authentication types, logon types and ticket requests.
+    """
+    import json
+    import tempfile
+
+    from sentinelgraph.attack.corpus import load_corpus
+    from sentinelgraph.attack.query import build_query, evidence_for_user_day
+    from sentinelgraph.attack.retriever import build_retriever
+
+    settings = _init(config, verbose, json_logs)
+    if (user is None) != (day is None) or (query is None) == (user is None):
+        typer.echo("Give a query, or --user and --day (not both)", err=True)
+        raise typer.Exit(code=2)
+    target = attack_dir or settings.paths.attack_dir
+    try:
+        evidence = None
+        if user is not None and day is not None:
+            from sentinelgraph.explain.report import explain_one
+
+            with tempfile.TemporaryDirectory() as tmp:
+                source, feats, _ = _graph_sources(
+                    settings, synthetic, tmp, parquet_dir, features_dir, None
+                )
+                explanation = explain_one(settings, source, feats, user, day)
+                reasons = [(r.feature, r.direction) for r in explanation.reasons]
+                evidence = evidence_for_user_day(reasons, source, user, day)
+            query = build_query(evidence)
+        assert query is not None
+        corpus = load_corpus(target)
+        retriever = build_retriever(corpus, settings.attack, target, dense=mode != "bm25")
+        hits = retriever.search(query, k=k, mode=mode)
+    except (FileNotFoundError, ValueError, RuntimeError) as exc:
+        typer.echo(f"{exc}", err=True)
+        raise typer.Exit(code=1) from exc
+    version = corpus.manifest.get("attack_version")
+    if json_output:
+        out = {
+            "query": query,
+            "mode": mode,
+            "attack_version": version,
+            "evidence": evidence.to_dict() if evidence else None,
+            "hits": [h.to_dict() for h in hits],
+        }
+        typer.echo(json.dumps(out, indent=2))
+        return
+    typer.echo(f"Query: {query}")
+    typer.echo(f"ATT&CK v{version}, mode {mode}:")
+    for h in hits:
+        typer.echo(f"  {h.rank}. {h.technique_id} {h.name} ({', '.join(h.tactics)})  {h.url}")
+
+
+@app.command("attack-evaluate")
+def attack_evaluate(
+    config: ConfigOption = None,
+    modes: Annotated[
+        str,
+        typer.Option(help="Comma-separated modes; the last is compared against the others."),
+    ] = "bm25,dense,hybrid,hybrid_rerank",
+    gold: Annotated[Path | None, typer.Option(help="Gold set (default: attack.gold_file).")] = None,
+    attack_dir: AttackDirOption = None,
+    output_dir: Annotated[
+        Path | None, typer.Option(help="Results folder (default: <results_dir>/attack).")
+    ] = None,
+    verbose: VerboseOption = False,
+    json_logs: JsonLogsOption = False,
+) -> None:
+    """Recall@5 and MRR of BM25, dense, hybrid and hybrid + reranker on the gold set (Phase 8).
+
+    Writes retrieval.md and retrieval.json.
+    """
+    from sentinelgraph.attack.evaluate import run_attack_evaluation
+
+    settings = _init(config, verbose, json_logs)
+    target = output_dir or settings.paths.results_dir / "attack"
+    try:
+        run_attack_evaluation(
+            settings,
+            attack_dir or settings.paths.attack_dir,
+            target,
+            [m.strip() for m in modes.split(",") if m.strip()],
+            gold,
+        )
+    except (FileNotFoundError, ValueError, RuntimeError) as exc:
+        typer.echo(f"{exc}", err=True)
+        raise typer.Exit(code=1) from exc
+    typer.echo((target / "retrieval.md").read_text(encoding="utf-8"))
+    typer.echo(f"Wrote {target / 'retrieval.md'}, {target / 'retrieval.json'}")
+
+
 @app.command()
 def stream() -> None:
     """Replay events through the streaming scorer (Phase 10)."""
