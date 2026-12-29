@@ -131,6 +131,28 @@ def test_explainer_names_an_injected_cause():
     assert all(r.contribution > 0 for r in explainer.explain(rows, train)[0].reasons)
 
 
+def test_habitual_outliers():
+    from sentinelgraph.explain.reasons import Explanation, Reason
+    from sentinelgraph.explain.report import habitual_share, is_habitual
+
+    def reason(feature, value, median, days=10, direction="high"):
+        return Reason(feature, "f", value, 1.0, 0.5, direction, 0.01, days, median, None, "")
+
+    always = Explanation("u", 5, 1.0, [reason("total_events", 110, 100)])
+    changed = Explanation(
+        "v", 5, 1.0, [reason("total_events", 110, 100), reason("failed_events", 9, 1)]
+    )
+    unknown = Explanation(
+        "w", 5, 1.0, [reason("total_events", 9, 1, days=1), reason("z_total_events", 4, 0)]
+    )
+    assert is_habitual(always, 3) is True
+    assert is_habitual(changed, 3) is False
+    assert is_habitual(unknown, 3) is None
+    out = habitual_share([always, changed, unknown], np.array([True, False, True]), 3)
+    assert out["alerts_with_baseline"] == 2 and out["habitual"] == 1
+    assert out["redteam_alerts_with_baseline"] == 1 and out["redteam_habitual"] == 1
+
+
 def test_daily_alerts_and_thresholds():
     rows = pd.DataFrame({"day": [0, 0, 0, 1], "user": ["b", "a", "c", "a"]})
     alerts = daily_alerts(rows, np.array([1.0, 1.0, 0.5, 2.0]), k=2)

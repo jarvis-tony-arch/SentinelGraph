@@ -37,7 +37,12 @@ from sentinelgraph.evaluation.comparison import (
 )
 from sentinelgraph.evaluation.harness import EVAL_SPLITS, _in_days
 from sentinelgraph.evaluation.run import ensure_features
-from sentinelgraph.explain.reasons import FAMILY_OF, AlertExplainer, Explanation
+from sentinelgraph.explain.reasons import (
+    FAMILY_OF,
+    RELATIVE_FEATURES,
+    AlertExplainer,
+    Explanation,
+)
 from sentinelgraph.features.daily import FEATURE_COLUMNS, load_user_day_features
 from sentinelgraph.labels.redteam import load_redteam_parquet, user_day_labels
 from sentinelgraph.synthetic import LATE_REDTEAM_SIGNALS, LATE_REDTEAM_USER
@@ -159,6 +164,45 @@ def planted_check(explanations: list[Explanation], alerts: pd.DataFrame, k: int)
     }
 
 
+HABITUAL_RATIO = 1.5
+
+
+def is_habitual(e: Explanation, min_history_days: int) -> bool | None:
+    """True if every top reason with a personal baseline is at most 1.5x the user's median.
+
+    Such an alert says "this account is always like this", not "something
+    changed today". ``None`` when no reason has a personal baseline (no or too
+    little history, or only features that are already relative).
+    """
+    ratios = [
+        r.value / r.user_median
+        for r in e.reasons
+        if r.feature not in RELATIVE_FEATURES
+        and r.user_days >= min_history_days
+        and r.user_median
+        and r.direction == "high"
+    ]
+    if not ratios:
+        return None
+    return max(ratios) <= HABITUAL_RATIO
+
+
+def habitual_share(
+    explanations: list[Explanation], redteam: np.ndarray, min_history_days: int
+) -> dict[str, Any]:
+    """How many alerts (and red-team alerts) are habitual outliers."""
+    flags = [is_habitual(e, min_history_days) for e in explanations]
+    known = [f for f in flags if f is not None]
+    known_rt = [f for f, rt in zip(flags, redteam, strict=True) if rt and f is not None]
+    return {
+        "ratio": HABITUAL_RATIO,
+        "alerts_with_baseline": len(known),
+        "habitual": int(sum(known)),
+        "redteam_alerts_with_baseline": len(known_rt),
+        "redteam_habitual": int(sum(known_rt)),
+    }
+
+
 def global_view(explanations: list[Explanation], redteam: np.ndarray) -> list[dict[str, Any]]:
     """Per feature: how often it is a top reason, and its mean share of the alert's excess."""
     n = len(explanations)
@@ -264,6 +308,20 @@ def render_alerts_markdown(results: dict[str, Any], details: dict[str, Any]) -> 
     return "\n".join(lines)
 
 
+def _habitual_line(h: dict[str, Any]) -> str:
+    """One sentence on alerts that say "always like this" rather than "changed today"."""
+
+    def part(n: int, total: int) -> str:
+        return f"{n} of {total} ({_pct(n / total)})" if total else "none"
+
+    return (
+        f"Habitual outliers (every reason with a personal baseline at most {h['ratio']:g}× the "
+        f"user's own median): {part(h['habitual'], h['alerts_with_baseline'])} of the alerts "
+        "that have such a reason; "
+        f"{part(h['redteam_habitual'], h['redteam_alerts_with_baseline'])} of the red-team ones."
+    )
+
+
 def _pct(x: float | None) -> str:
     return "-" if x is None else f"{100 * x:.0f}%"
 
@@ -336,6 +394,8 @@ def render_summary_markdown(results: dict[str, Any]) -> str:
             f"### {split.capitalize()} ({s['alerts']:,} alerts, {s['redteam_alerts']} on "
             "red-team user-days)",
             "",
+            _habitual_line(s["habitual"]),
+            "",
             "| Feature | Family | Top reason in | Mean share of excess | Of which low | "
             "Top reason in red-team alerts |",
             "| --- | --- | ---: | ---: | ---: | ---: |",
@@ -401,6 +461,7 @@ def run_explain(
             "additivity": additivity_check(explainer, rows),
             "deletion": deletion_check(explainer, rows, alerts, expl, budget, cfg.deletion_draws),
             "global": global_view(expl, rt),
+            "habitual": habitual_share(expl, rt, cfg.min_history_days),
         }
         for e, (_, a), is_rt in zip(expl, alerts.iterrows(), rt, strict=True):
             all_alerts.append(
