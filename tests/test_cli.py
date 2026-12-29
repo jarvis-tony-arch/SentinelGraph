@@ -72,7 +72,6 @@ def test_run_rejects_bad_contamination():
     ("command", "phase"),
     [
         ("train", 11),
-        ("stream", 10),
         ("serve", 11),
     ],
 )

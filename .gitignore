@@ -50,3 +50,6 @@ data/parquet/
 
 # ATT&CK corpus, bundle and embedding cache (`sentinelgraph attack-ingest`)
 data/attack/
+
+# Streaming checkpoints (derived from LANL data)
+data/stream/

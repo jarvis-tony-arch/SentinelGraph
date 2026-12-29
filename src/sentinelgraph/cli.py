@@ -1034,10 +1034,233 @@ def agent_score_labels(
     typer.echo(f"Wrote {target / 'human_labels.md'}, {target / 'human_labels.json'}")
 
 
+CheckpointOption = Annotated[
+    str | None,
+    typer.Option(help="State snapshots: none, file or redis (default: stream.checkpoint)."),
+]
+SpeedupOption = Annotated[
+    float | None,
+    typer.Option(help="Event time / wall time; 0: as fast as possible (default: stream.speedup)."),
+]
+
+
+def _stream_settings(
+    settings: Settings,
+    checkpoint: str | None,
+    speedup: float | None = None,
+    batch_events: int | None = None,
+    bootstrap_servers: str | None = None,
+) -> None:
+    cfg = settings.stream
+    if checkpoint is not None:
+        cfg.checkpoint = checkpoint  # type: ignore[assignment]
+    if speedup is not None:
+        cfg.speedup = speedup
+    if batch_events is not None:
+        cfg.batch_events = batch_events
+    if bootstrap_servers is not None:
+        cfg.bootstrap_servers = bootstrap_servers
+
+
+BootstrapOption = Annotated[
+    str | None,
+    typer.Option(help="Kafka / Redpanda brokers (default: stream.bootstrap_servers)."),
+]
+
+
+@app.command("stream-produce")
+def stream_produce(
+    config: ConfigOption = None,
+    synthetic: SyntheticEvalOption = False,
+    parquet_dir: ParquetDirOption = None,
+    speedup: SpeedupOption = None,
+    batch_events: Annotated[int | None, typer.Option(help="Events per message.")] = None,
+    bootstrap_servers: BootstrapOption = None,
+    verbose: VerboseOption = False,
+    json_logs: JsonLogsOption = False,
+) -> None:
+    """Replay the streamed days to the events topic in event-time order (Phase 10).
+
+    Needs a Kafka-protocol broker (``docker compose up -d redpanda``) and the
+    optional stream extra.
+    """
+    import tempfile
+
+    from pydantic import ValidationError
+
+    from sentinelgraph.stream.broker import KafkaBroker, ensure_topics
+    from sentinelgraph.stream.replay import replay
+    from sentinelgraph.stream.scorer import stream_days
+
+    settings = _init(config, verbose, json_logs)
+    try:
+        _stream_settings(settings, None, speedup, batch_events, bootstrap_servers)
+        cfg = settings.stream
+        with tempfile.TemporaryDirectory() as tmp:
+            source, _, _ = _graph_sources(settings, synthetic, tmp, parquet_dir, None, None)
+            days = stream_days(settings, source)
+            ensure_topics(cfg)
+            broker = KafkaBroker(cfg)
+            stats = replay(broker, cfg.events_topic, source, days, cfg.batch_events, cfg.speedup)
+            broker.close()
+    except (OSError, ValueError, RuntimeError, ValidationError) as exc:
+        typer.echo(f"{exc}", err=True)
+        raise typer.Exit(code=1) from exc
+    typer.echo(
+        f"Sent {stats.events:,} events of days {days[0]}-{days[-1]} in {stats.messages:,} "
+        f"messages, {stats.seconds:,.1f} s ({stats.events_per_second:,.0f} events/s); "
+        f"at most {stats.behind_seconds_max:,.2f} s behind schedule."
+    )
+
+
 @app.command()
-def stream() -> None:
-    """Replay events through the streaming scorer (Phase 10)."""
-    _planned("stream", 10, "streaming detection")
+def stream(
+    config: ConfigOption = None,
+    synthetic: SyntheticEvalOption = False,
+    parquet_dir: ParquetDirOption = None,
+    features_dir: FeaturesDirOption = None,
+    graph_dir: GraphDirOption = None,
+    output_dir: Annotated[
+        Path | None, typer.Option(help="Report folder (default: <results_dir>/stream_kafka).")
+    ] = None,
+    checkpoint: CheckpointOption = None,
+    bootstrap_servers: BootstrapOption = None,
+    verbose: VerboseOption = False,
+    json_logs: JsonLogsOption = False,
+) -> None:
+    """Consume the events topic, score it and publish to the alerts topic (Phase 10).
+
+    Warms up on the days before the streamed ones (or loads that state from the
+    checkpoint), then runs until the producer's end-of-replay watermark. A
+    restarted scorer resumes after its last closed day; events of days it has
+    already closed are skipped. Writes the same report as stream-evaluate.
+    """
+    import shlex
+    import sys
+    import tempfile
+    import time
+
+    from pydantic import ValidationError
+
+    from sentinelgraph.stream.broker import KafkaBroker, ensure_topics
+    from sentinelgraph.stream.checkpoint import make_checkpointer
+    from sentinelgraph.stream.evaluate import stream_report, write_report
+    from sentinelgraph.stream.scorer import consume, stream_days, warm_up
+    from sentinelgraph.utils.run_info import PeakMemory
+
+    settings = _init(config, verbose, json_logs)
+    target = output_dir or settings.paths.results_dir / "stream_kafka"
+    command = "sentinelgraph " + " ".join(shlex.quote(a) for a in sys.argv[1:])
+    try:
+        _stream_settings(settings, checkpoint, bootstrap_servers=bootstrap_servers)
+        cfg = settings.stream
+        with tempfile.TemporaryDirectory() as tmp:
+            source, feats, graph = _graph_sources(
+                settings, synthetic, tmp, parquet_dir, features_dir, graph_dir
+            )
+            started = time.perf_counter()
+            memory = PeakMemory()
+            days = stream_days(settings, source)
+            scorer, warm = warm_up(
+                settings,
+                source,
+                days[0],
+                make_checkpointer(cfg, "warm"),
+                memory,
+                live=make_checkpointer(cfg, "latest"),
+                resume=True,  # a restarted scorer continues after its last closed day
+            )
+            ensure_topics(cfg)
+            broker = KafkaBroker(cfg, consume=[cfg.events_topic])
+            alerts: list[dict[str, object]] = []
+            typer.echo("Scorer ready; waiting for events.", err=True)
+            loop = time.perf_counter()
+            consume(
+                scorer,
+                broker,
+                cfg.events_topic,
+                cfg.alerts_topic,
+                cfg.poll_timeout_seconds,
+                cfg.idle_timeout_seconds,
+                on_alert=alerts.append,
+            )
+            broker.close()
+            run = {
+                "broker": "kafka",
+                "command": command,
+                "days": [d.day for d in scorer.days] or days,
+                "batch_events": None,
+                "speedup": None,
+                "paced": True,
+                "alerts_per_day": cfg.alerts_per_day,
+                "warm_up": warm,
+                "stream_seconds": time.perf_counter() - loop,
+                "end_to_end_meaningful": True,
+                "peak_rss_mb": memory.peak_mb,
+            }
+            report = stream_report(settings, scorer, alerts, run, source, feats, graph)
+            report["run"]["total_seconds"] = round(time.perf_counter() - started, 1)
+            path = write_report(report, alerts, target)
+    except (OSError, ValueError, RuntimeError, ValidationError) as exc:
+        typer.echo(f"{exc}", err=True)
+        raise typer.Exit(code=1) from exc
+    typer.echo(path.read_text(encoding="utf-8"))
+    typer.echo(f"Wrote {path}")
+
+
+@app.command("stream-evaluate")
+def stream_evaluate(
+    config: ConfigOption = None,
+    synthetic: SyntheticEvalOption = False,
+    parquet_dir: ParquetDirOption = None,
+    features_dir: FeaturesDirOption = None,
+    graph_dir: GraphDirOption = None,
+    output_dir: Annotated[
+        Path | None, typer.Option(help="Report folder (default: <results_dir>/stream).")
+    ] = None,
+    speedup: Annotated[
+        float, typer.Option(help="Event time / wall time; 0 (default): as fast as possible.")
+    ] = 0.0,
+    checkpoint: CheckpointOption = None,
+    verbose: VerboseOption = False,
+    json_logs: JsonLogsOption = False,
+) -> None:
+    """Replay the test window through the in-process broker and scorer (Phase 10).
+
+    Measures throughput, latency, memory and time-to-detect per red-team user,
+    and checks that the streamed end-of-day features, scores and edge scores
+    equal the batch ones.
+    """
+    import shlex
+    import sys
+    import tempfile
+
+    from pydantic import ValidationError
+
+    from sentinelgraph.stream.evaluate import render_report, run_stream_evaluation
+
+    settings = _init(config, verbose, json_logs)
+    target = output_dir or settings.paths.results_dir / "stream"
+    command = "sentinelgraph " + " ".join(shlex.quote(a) for a in sys.argv[1:])
+    try:
+        _stream_settings(settings, checkpoint)
+        with tempfile.TemporaryDirectory() as tmp:
+            source, feats, graph = _graph_sources(
+                settings, synthetic, tmp, parquet_dir, features_dir, graph_dir
+            )
+            if synthetic:
+                settings.stream.checkpoint_dir = Path(tmp) / "checkpoint"
+            report = run_stream_evaluation(
+                settings, source, feats, graph, target, speedup=speedup, command=command
+            )
+    except (OSError, ValueError, RuntimeError, ValidationError) as exc:
+        typer.echo(f"{exc}", err=True)
+        raise typer.Exit(code=1) from exc
+    typer.echo(render_report(report))
+    typer.echo(
+        f"Wrote {target / 'stream_eval.md'}, {target / 'stream_eval.json'}, "
+        f"{target / 'alerts.jsonl'}"
+    )
 
 
 @app.command()

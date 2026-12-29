@@ -152,6 +152,26 @@ agent:                            # Phase 9: investigation agent (grounded incid
     claude-sonnet-5-6: [2.0, 10.0]
     claude-haiku-5-5: [0.1, 0.5]
 
+stream:                           # Phase 10: streaming detection
+  broker: memory                  # memory (in-process) or kafka (Redpanda, docker-compose)
+  bootstrap_servers: localhost:19092
+  events_topic: auth-events
+  alerts_topic: alerts
+  group_id: sentinelgraph-scorer
+  batch_events: 5000              # events per message
+  speedup: 1000.0                 # replay speed-up over event time; 0: as fast as possible
+  start_day: null                 # null: first test day (earlier days warm up the state)
+  end_day: null                   # null: last test day
+  alerts_per_day: 50              # thresholds: this many alerted user-days per validation day
+  snapshot_hours: [1.0, 2.0, 4.0, 6.0, 9.0, 12.0, 15.0, 18.0, 21.0]  # partial-day detectors
+  max_hops_per_alert: 5
+  checkpoint: file                # none, file or redis: state snapshot at each day boundary
+  checkpoint_dir: data/stream
+  redis_url: redis://localhost:6379/0
+  redis_prefix: "sentinelgraph:checkpoint"
+  poll_timeout_seconds: 1.0
+  idle_timeout_seconds: 600.0     # the scorer stops after this long without messages
+
 tracking:                         # MLflow; only with `pip install -e .[tracking]`
   enabled: true
   uri: sqlite:///mlflow.db

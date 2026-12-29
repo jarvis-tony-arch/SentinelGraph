@@ -65,3 +65,9 @@ def test_labels_never_reach_features_or_models():
         for path in (PACKAGE_DIR / package).rglob("*.py"):
             leaked = {m for m in _imported_modules(path) if m.startswith("sentinelgraph.labels")}
             assert not leaked, f"{path} imports labels: {leaked}"
+    # The streaming scorer may not see labels either; only its evaluation reads them.
+    for path in (PACKAGE_DIR / "stream").rglob("*.py"):
+        if path.name == "evaluate.py":
+            continue
+        leaked = {m for m in _imported_modules(path) if m.startswith("sentinelgraph.labels")}
+        assert not leaked, f"{path} imports labels: {leaked}"

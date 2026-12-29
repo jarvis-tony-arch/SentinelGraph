@@ -54,6 +54,23 @@ jobs:
             --output-dir /tmp/agent
           .venv/bin/sentinelgraph agent-score-labels --labels /tmp/agent/reports_to_label.csv \
             --output-dir /tmp/agent
+      - name: Streaming scorer on synthetic data (in-process broker)
+        run: .venv/bin/sentinelgraph stream-evaluate --synthetic --output-dir /tmp/stream
+      # The optional stream extra against a real Redpanda broker and Redis, and
+      # the docker-compose file and image build.
+      - name: Streaming over Redpanda and Redis (optional stream extra)
+        if: matrix.python-version == '3.12'
+        env:
+          SENTINELGRAPH_TEST_KAFKA: localhost:19092
+          SENTINELGRAPH_TEST_REDIS: redis://localhost:6379/0
+        run: |
+          docker compose config --quiet
+          docker compose up -d --wait redpanda redis
+          .venv/bin/python -m pip install -r requirements-stream.lock
+          .venv/bin/python -m pip check
+          .venv/bin/python -m pytest tests/test_stream_kafka.py --no-cov -q -rs
+          docker compose build scorer
+          docker compose down -v
       # The optional agent extra (Anthropic and OpenAI SDKs): the providers'
       # tests against the real SDK packages, still without a network or key.
       - name: Agent providers (optional agent extra)

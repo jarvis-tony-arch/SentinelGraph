@@ -380,6 +380,47 @@ class AgentConfig(_Section):
         )
 
 
+class StreamConfig(_Section):
+    """Phase 10 streaming detection: replay, incremental scoring, alerts."""
+
+    model_config = ConfigDict(extra="forbid", validate_assignment=True, validate_default=True)
+
+    broker: Literal["memory", "kafka"] = "memory"  # memory: in-process, for tests and benchmarks
+    bootstrap_servers: str = "localhost:19092"  # Redpanda in docker-compose
+    events_topic: str = "auth-events"
+    alerts_topic: str = "alerts"
+    group_id: str = "sentinelgraph-scorer"
+    batch_events: int = Field(default=5000, ge=1)  # events per message
+    speedup: float = Field(default=1000.0, ge=0)  # event time / wall time; 0: as fast as possible
+    start_day: int | None = None  # null: first test day (earlier days warm up the state)
+    end_day: int | None = None  # null: last test day
+    alerts_per_day: int = Field(default=50, ge=1)  # thresholds: this many per validation day
+    # Partial days are scored by a detector fitted on fit-window days cut at the
+    # same time of day; these are the cuts (hours), plus the full day.
+    snapshot_hours: list[float] = Field(
+        default_factory=lambda: [1.0, 2.0, 4.0, 6.0, 9.0, 12.0, 15.0, 18.0, 21.0]
+    )
+    max_hops_per_alert: int = Field(default=5, ge=0)
+    checkpoint: Literal["none", "file", "redis"] = "file"  # snapshot at each day boundary
+    checkpoint_dir: Path = Path("data/stream")
+    redis_url: str = "redis://localhost:6379/0"
+    redis_prefix: str = "sentinelgraph:checkpoint"
+    poll_timeout_seconds: float = Field(default=1.0, gt=0)
+    idle_timeout_seconds: float = Field(default=600.0, gt=0)  # scorer stops after this long idle
+
+    @field_validator("checkpoint_dir", mode="after")
+    @classmethod
+    def _resolve(cls, value: Path) -> Path:
+        return value if value.is_absolute() else PROJECT_ROOT / value
+
+    @field_validator("snapshot_hours", mode="after")
+    @classmethod
+    def _cuts(cls, value: list[float]) -> list[float]:
+        if any(not 0 < h < 24 for h in value) or sorted(set(value)) != value:
+            raise ValueError("snapshot_hours must be increasing, each between 0 and 24")
+        return value
+
+
 class TrackingConfig(_Section):
     """MLflow tracking; used only when the optional ``tracking`` extra is installed."""
 
@@ -418,6 +459,7 @@ class Settings(BaseSettings):
     explain: ExplainConfig = Field(default_factory=ExplainConfig)
     attack: AttackConfig = Field(default_factory=AttackConfig)
     agent: AgentConfig = Field(default_factory=AgentConfig)
+    stream: StreamConfig = Field(default_factory=StreamConfig)
     logging: LoggingConfig = Field(default_factory=LoggingConfig)
 
     @classmethod

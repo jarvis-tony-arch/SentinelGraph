@@ -18,6 +18,7 @@ CLI := $(BIN)/sentinelgraph
         attack-paths-learned detectors detectors-synthetic setup-tracking explain explain-synthetic \
         setup-rag attack-ingest attack-evaluate attack-fixture \
         setup-agent agent-evaluate agent-synthetic agent-labels \
+        setup-stream stream-evaluate stream-synthetic stream-produce stream stream-up stream-down \
         serve dashboard clean
 
 help:  ## List targets
@@ -39,7 +40,10 @@ setup-rag: setup  ## As setup, plus the optional rag extra (CPU PyTorch, sentenc
 setup-agent: setup  ## As setup, plus the optional agent extra (Anthropic and OpenAI SDKs)
 	$(BIN)/python -m pip install -r requirements-agent.lock
 
-lock:  ## Re-pin requirements.lock and the tracking, rag and agent locks (needs uv)
+setup-stream: setup  ## As setup, plus the optional stream extra (confluent-kafka, redis)
+	$(BIN)/python -m pip install -r requirements-stream.lock
+
+lock:  ## Re-pin requirements.lock and the tracking, rag, agent and stream locks (needs uv)
 	uv pip compile pyproject.toml --extra dev --universal --python-version 3.12 -o requirements.lock
 	uv pip compile pyproject.toml --extra dev --extra tracking --universal --python-version 3.12 \
 		-o requirements-tracking.lock
@@ -48,6 +52,8 @@ lock:  ## Re-pin requirements.lock and the tracking, rag and agent locks (needs 
 		--index-strategy unsafe-best-match --emit-index-url -o requirements-rag.lock
 	uv pip compile pyproject.toml --extra dev --extra agent --universal --python-version 3.12 \
 		-c requirements.lock -o requirements-agent.lock
+	uv pip compile pyproject.toml --extra dev --extra stream --universal --python-version 3.12 \
+		-c requirements.lock -o requirements-stream.lock
 
 lint:  ## Ruff lint + format check
 	$(BIN)/ruff check .
@@ -140,6 +146,24 @@ attack-fixture:  ## BM25 retrieval on the small STIX fixture (no download, no mo
 
 agent-evaluate:  ## Incident reports for every test alert + labelling sheet -> results/agent/
 	$(CLI) agent-evaluate
+
+stream-evaluate:  ## Replay the test window through the in-process streaming scorer -> results/stream/
+	$(CLI) stream-evaluate
+
+stream-synthetic:  ## The same on the synthetic fixture -> results/stream_synthetic/
+	$(CLI) stream-evaluate --synthetic --output-dir results/stream_synthetic
+
+stream-up:  ## Start Redpanda and Redis (docker compose)
+	docker compose up -d redpanda redis
+
+stream-down:  ## Stop the docker compose services
+	docker compose down
+
+stream:  ## Kafka scorer: warm up, consume auth-events, publish alerts (needs stream-up, setup-stream)
+	$(CLI) stream --checkpoint redis
+
+stream-produce:  ## Replay the streamed days to Redpanda at stream.speedup (needs stream-up, setup-stream)
+	$(CLI) stream-produce
 
 agent-synthetic:  ## Incident reports on the synthetic fixture, offline template -> results/agent_synthetic/
 	$(CLI) attack-ingest --source tests/fixtures/attack_mini.json --attack-dir results/attack_fixture

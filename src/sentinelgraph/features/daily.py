@@ -263,6 +263,23 @@ class _Context:
     new_dst: np.ndarray = field(default_factory=lambda: np.empty(0, dtype=bool))
 
 
+@dataclass
+class BatchCodes:
+    """One batch's events as integer codes (see :class:`FeatureBuilder`)."""
+
+    user: np.ndarray
+    src: np.ndarray
+    dst: np.ndarray
+    auth: np.ndarray
+    logon: np.ndarray
+    ts: np.ndarray
+    failed: np.ndarray
+    success: np.ndarray
+    cross_user: np.ndarray
+    ntlm: np.ndarray
+    kerberos: np.ndarray
+
+
 class _Builder:
     """Streams days in order and turns each into feature rows."""
 
@@ -274,7 +291,7 @@ class _Builder:
         self.logons = Encoder(255, "logon types")
         self.history = _History()
 
-    def add_batch(self, day: int, batch: pd.DataFrame, acc: _Day) -> None:
+    def add_batch(self, day: int, batch: pd.DataFrame, acc: _Day) -> BatchCodes:
         u = self.users.encode(batch["source_user"])
         s = self.hosts.encode(batch["source_computer"])
         d = self.hosts.encode(batch["destination_computer"])
@@ -312,6 +329,19 @@ class _Builder:
         acc.add("buckets", (u << 8) | bucket, ones)
         acc.add("fail_buckets", ((u << 8) | bucket)[failed], ones[failed])
         acc.add("hours", u * 24 + hour, ones)
+        return BatchCodes(
+            user=u,
+            src=s,
+            dst=d,
+            auth=a,
+            logon=lt,
+            ts=ts,
+            failed=failed,
+            success=flags["success_events"],
+            cross_user=flags["cross_user_events"],
+            ntlm=flags["ntlm_events"],
+            kerberos=flags["kerberos_events"],
+        )
 
     def finish_day(self, day: int, acc: _Day) -> pd.DataFrame:
         n = len(self.users)
@@ -504,6 +534,43 @@ class _Builder:
             state[active, 1] = mean
 
 
+# Public names for the streaming scorer (Phase 10), which reuses the builder.
+FeatureBuilder = _Builder
+DayAccumulator = _Day
+HOST_BITS = _HOST_BITS
+INT_COLUMNS = frozenset(_INT_COLUMNS)
+Z_FEATURES = dict(_Z_FEATURES)
+READ_COLUMNS = list(_READ_COLUMNS)
+
+
+def feed_days(
+    builder: _Builder,
+    parquet_dir: Path,
+    days: Sequence[int],
+    population: str = "users_only",
+    batch_rows: int = 1_000_000,
+    memory: PeakMemory | None = None,
+) -> list[pd.DataFrame]:
+    """Run ``builder`` over ``days`` in order; one feature frame per non-empty day."""
+    row_filter = ds.field("source_account_type").isin(list(POLICIES[population]))
+    frames = []
+    for day in days:
+        acc = _Day()
+        for batch in iter_auth_batches(parquet_dir, day, _READ_COLUMNS, batch_rows, row_filter):
+            builder.add_batch(day, batch, acc)
+            if memory is not None:
+                memory.sample()
+        if not acc.events:
+            logger.warning("feature_day_empty", extra=fields(day=day))
+            continue
+        frames.append(builder.finish_day(day, acc))
+        logger.info(
+            "feature_day_done",
+            extra=fields(day=day, events=acc.events, user_days=len(frames[-1])),
+        )
+    return frames
+
+
 def build_user_day_features(
     parquet_dir: Path,
     first_day: int,
@@ -524,23 +591,8 @@ def build_user_day_features(
     days = [d for d in available_days(parquet_dir) if first_day <= d <= last_day]
     if not days:
         raise ValueError(f"No ingested days between {first_day} and {last_day}")
-    row_filter = ds.field("source_account_type").isin(list(POLICIES[population]))
     builder = _Builder(cfg or FeaturesConfig())
-    frames = []
-    for day in days:
-        acc = _Day()
-        for batch in iter_auth_batches(parquet_dir, day, _READ_COLUMNS, batch_rows, row_filter):
-            builder.add_batch(day, batch, acc)
-            if memory is not None:
-                memory.sample()
-        if not acc.events:
-            logger.warning("feature_day_empty", extra=fields(day=day))
-            continue
-        frames.append(builder.finish_day(day, acc))
-        logger.info(
-            "feature_day_done",
-            extra=fields(day=day, events=acc.events, user_days=len(frames[-1])),
-        )
+    frames = feed_days(builder, parquet_dir, days, population, batch_rows, memory)
     return pd.concat(frames, ignore_index=True)
 
 

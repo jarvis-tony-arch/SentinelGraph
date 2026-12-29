@@ -55,6 +55,13 @@ agent = [
     "anthropic==2.25.0",
     "openai==3.76.1",
 ]
+# Kafka-protocol broker client and Redis checkpoints for the streaming scorer
+# (Phase 10): optional, `pip install -r requirements-stream.lock`. The
+# in-process broker (stream-evaluate, the tests) needs neither.
+stream = [
+    "confluent-kafka==2.16.2",
+    "redis==8.2.1",
+]
 
 [project.scripts]
 sentinelgraph = "sentinelgraph.cli:app"
