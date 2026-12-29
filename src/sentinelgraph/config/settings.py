@@ -300,6 +300,7 @@ class AttackConfig(_Section):
     reranker: str = "cross-encoder/ms-marco-MiniLM-L6-v2"
     reranker_revision: str = "233902d25c440f23af6f7d6e94d2946bac0bee0a"
     batch_size: int = Field(default=64, ge=1)
+    use_hf_token: bool = False  # both models are public: ignore a stored (maybe expired) login
     bm25_k1: float = Field(default=1.5, gt=0)
     bm25_b: float = Field(default=0.75, ge=0, le=1)
     rrf_k: int = Field(default=60, ge=1)  # reciprocal rank fusion constant (Cormack et al.)

@@ -220,8 +220,12 @@ def build_retriever(
     if dense:
         from sentinelgraph.attack.models import CrossEncoderReranker, SentenceTransformerEmbedder
 
-        embedder = SentenceTransformerEmbedder(cfg.embedder, cfg.embedder_revision, cfg.batch_size)
-        reranker = CrossEncoderReranker(cfg.reranker, cfg.reranker_revision, cfg.batch_size)
+        embedder = SentenceTransformerEmbedder(
+            cfg.embedder, cfg.embedder_revision, cfg.batch_size, cfg.use_hf_token
+        )
+        reranker = CrossEncoderReranker(
+            cfg.reranker, cfg.reranker_revision, cfg.batch_size, cfg.use_hf_token
+        )
     return AttackRetriever(
         corpus, cfg, embedder=embedder, reranker=reranker, cache_dir=attack_dir / "embeddings"
     )

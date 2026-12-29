@@ -49,11 +49,15 @@ def _import(module: str) -> Any:
 class SentenceTransformerEmbedder:
     """A sentence-transformers bi-encoder on CPU."""
 
-    def __init__(self, model: str, revision: str | None, batch_size: int = 64) -> None:
+    def __init__(
+        self, model: str, revision: str | None, batch_size: int = 64, use_token: bool = False
+    ) -> None:
         st = _import("sentence_transformers")
         self.name = f"{model}@{(revision or 'latest')[:12]}"
         self.batch_size = batch_size
-        self._model = st.SentenceTransformer(model, revision=revision, device="cpu")
+        self._model = st.SentenceTransformer(
+            model, revision=revision, device="cpu", token=None if use_token else False
+        )
 
     def encode(self, texts: list[str]) -> np.ndarray:
         vectors = self._model.encode(
@@ -69,11 +73,19 @@ class SentenceTransformerEmbedder:
 class CrossEncoderReranker:
     """A sentence-transformers cross-encoder on CPU."""
 
-    def __init__(self, model: str, revision: str | None, batch_size: int = 64) -> None:
+    def __init__(
+        self, model: str, revision: str | None, batch_size: int = 64, use_token: bool = False
+    ) -> None:
         st = _import("sentence_transformers")
         self.name = f"{model}@{(revision or 'latest')[:12]}"
         self.batch_size = batch_size
-        self._model = st.CrossEncoder(model, revision=revision, device="cpu", max_length=512)
+        self._model = st.CrossEncoder(
+            model,
+            revision=revision,
+            device="cpu",
+            max_length=512,
+            token=None if use_token else False,
+        )
 
     def score(self, query: str, texts: list[str]) -> np.ndarray:
         if not texts:
