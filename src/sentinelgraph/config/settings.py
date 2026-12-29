@@ -323,6 +323,63 @@ class AttackConfig(_Section):
         return self
 
 
+# Per-million-token list prices in USD (input, output) as published by each
+# provider in December 2026. Used only to estimate the cost of a report; check
+# the provider's pricing page before relying on them. A model missing here gets
+# no cost estimate rather than a guessed one.
+DEFAULT_PRICES: dict[str, tuple[float, float]] = {
+    "claude-opus-5-6": (4.0, 20.0),
+    "claude-opus-4-8": (5.0, 25.0),
+    "claude-sonnet-5-6": (2.0, 10.0),
+    "claude-haiku-5-5": (0.1, 0.5),
+}
+
+
+class AgentConfig(_Section):
+    """Phase 9 investigation agent. Choose the provider with environment variables,
+    e.g. ``SENTINELGRAPH_AGENT__PROVIDER=anthropic`` (keys come from the provider's
+    own variables: ``ANTHROPIC_API_KEY``, ``OPENAI_API_KEY``)."""
+
+    model_config = ConfigDict(extra="forbid", validate_assignment=True, validate_default=True)
+
+    provider: Literal["template", "anthropic", "openai", "ollama"] = "template"
+    model: str | None = None  # None: claude-opus-5-6 for anthropic; required for openai/ollama
+    base_url: str | None = None  # None: the provider's default (ollama: localhost:11434/v1)
+    effort: Literal["low", "medium", "high", "xhigh", "max"] = "medium"  # anthropic only
+    anthropic_fallbacks: bool = True  # server-side fallback to another model on a refusal
+    max_tokens: int = Field(default=16000, ge=256)
+    max_turns: int = Field(default=12, ge=2)  # model calls per attempt
+    max_attempts: int = Field(default=3, ge=1)  # 1 + regenerations after a failed check
+    timeout_seconds: float = Field(default=300.0, gt=0)
+    timeline_limit: int = Field(default=60, ge=5)  # event rows (or groups) per timeline call
+    timeline_max_days: int = Field(default=3, ge=1)
+    search_mode: Literal["bm25", "dense", "hybrid", "hybrid_rerank"] = "hybrid_rerank"
+    search_k: int = Field(default=5, ge=1)
+    weak_tail_share: float = Field(default=0.01, gt=0, lt=1)  # see agent/tools.py: signal
+    label_sample: int = Field(default=30, ge=1)
+    label_file: Path = Path("eval/reports_to_label.csv")
+    seed: int = 0
+    prices: dict[str, tuple[float, float]] = Field(default_factory=lambda: dict(DEFAULT_PRICES))
+
+    @field_validator("label_file", mode="after")
+    @classmethod
+    def _resolve(cls, value: Path) -> Path:
+        return value if value.is_absolute() else PROJECT_ROOT / value
+
+    def resolved_model(self) -> str:
+        """The model name to call; raises if the provider needs one and none is set."""
+        if self.model:
+            return self.model
+        if self.provider == "anthropic":
+            return "claude-opus-5-6"
+        if self.provider == "template":
+            return "template"
+        raise ValueError(
+            f"agent.model is required for provider {self.provider!r} "
+            "(e.g. SENTINELGRAPH_AGENT__MODEL=...)"
+        )
+
+
 class TrackingConfig(_Section):
     """MLflow tracking; used only when the optional ``tracking`` extra is installed."""
 
@@ -360,6 +417,7 @@ class Settings(BaseSettings):
     tracking: TrackingConfig = Field(default_factory=TrackingConfig)
     explain: ExplainConfig = Field(default_factory=ExplainConfig)
     attack: AttackConfig = Field(default_factory=AttackConfig)
+    agent: AgentConfig = Field(default_factory=AgentConfig)
     logging: LoggingConfig = Field(default_factory=LoggingConfig)
 
     @classmethod

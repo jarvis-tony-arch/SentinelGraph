@@ -128,6 +128,30 @@ attack:                           # Phase 8: retrieval over MITRE ATT&CK Enterpr
   bootstrap_resamples: 1000
   seed: 0
 
+agent:                            # Phase 9: investigation agent (grounded incident reports)
+  provider: template              # template (offline), anthropic, openai or ollama
+  model: null                     # null: claude-opus-5-6 for anthropic; required for openai/ollama
+  base_url: null                  # null: provider default (ollama: http://localhost:11434/v1)
+  effort: medium                  # anthropic only: low, medium, high, xhigh, max
+  anthropic_fallbacks: true       # let the API retry a refused request on another model
+  max_tokens: 16000
+  max_turns: 12                   # model calls per attempt
+  max_attempts: 3                 # first try + regenerations after a failed post-check
+  timeout_seconds: 300.0
+  timeline_limit: 60              # event rows (or groups of identical events) per call
+  timeline_max_days: 3
+  search_mode: hybrid_rerank      # falls back to bm25 without the rag extra
+  search_k: 5
+  weak_tail_share: 0.01           # weak signal: no high reason rarer than this in the fit window
+  label_sample: 30                # reports in the human labelling sheet
+  label_file: eval/reports_to_label.csv
+  seed: 0
+  prices:                         # USD per million tokens (input, output), list prices Dec 2026
+    claude-opus-5-6: [4.0, 20.0]
+    claude-opus-4-8: [5.0, 25.0]
+    claude-sonnet-5-6: [2.0, 10.0]
+    claude-haiku-5-5: [0.1, 0.5]
+
 tracking:                         # MLflow; only with `pip install -e .[tracking]`
   enabled: true
   uri: sqlite:///mlflow.db

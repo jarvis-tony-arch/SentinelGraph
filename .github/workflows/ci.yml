@@ -46,6 +46,22 @@ jobs:
         run: |
           .venv/bin/sentinelgraph attack-ingest --source tests/fixtures/attack_mini.json --attack-dir /tmp/attack
           .venv/bin/sentinelgraph attack-search "many failed logons" --mode bm25 --attack-dir /tmp/attack
+      # No API key in CI: the agent runs in its offline template mode.
+      - name: Investigation agent on the synthetic fixture (offline template)
+        run: |
+          .venv/bin/sentinelgraph investigate --synthetic --user U180@DOM1 --day 2 --attack-dir /tmp/attack
+          .venv/bin/sentinelgraph agent-evaluate --synthetic --limit 10 --attack-dir /tmp/attack \
+            --output-dir /tmp/agent
+          .venv/bin/sentinelgraph agent-score-labels --labels /tmp/agent/reports_to_label.csv \
+            --output-dir /tmp/agent
+      # The optional agent extra (Anthropic and OpenAI SDKs): the providers'
+      # tests against the real SDK packages, still without a network or key.
+      - name: Agent providers (optional agent extra)
+        if: matrix.python-version == '3.12'
+        run: |
+          .venv/bin/python -m pip install -r requirements-agent.lock
+          .venv/bin/python -m pip check
+          .venv/bin/python -m pytest tests/test_agent.py --no-cov -q
       # The optional rag extra (CPU PyTorch, sentence-transformers, FAISS), on
       # one Python version: install it from its own lock, then run the real
       # embedder and reranker on the fixture.

@@ -865,6 +865,175 @@ def attack_evaluate(
     typer.echo(f"Wrote {target / 'retrieval.md'}, {target / 'retrieval.json'}")
 
 
+ProviderOption = Annotated[
+    str | None,
+    typer.Option(
+        help="template, anthropic, openai or ollama (default: agent.provider, which "
+        "SENTINELGRAPH_AGENT__PROVIDER sets)."
+    ),
+]
+
+
+def _agent_settings(settings: Settings, provider: str | None) -> None:
+    if provider is not None:
+        settings.agent.provider = provider  # type: ignore[assignment]  # validated on assignment
+    settings.agent.resolved_model()  # fail early if openai/ollama has no model
+
+
+@app.command("investigate")
+def investigate_cmd(
+    user: Annotated[str, typer.Option(help="The user, e.g. U636@DOM1.")],
+    day: Annotated[int, typer.Option(help="The day to investigate.")],
+    config: ConfigOption = None,
+    provider: ProviderOption = None,
+    synthetic: SyntheticEvalOption = False,
+    parquet_dir: ParquetDirOption = None,
+    features_dir: FeaturesDirOption = None,
+    graph_dir: GraphDirOption = None,
+    attack_dir: AttackDirOption = None,
+    json_output: Annotated[bool, typer.Option("--json", help="Print the report as JSON.")] = False,
+    verbose: VerboseOption = False,
+    json_logs: JsonLogsOption = False,
+) -> None:
+    """Investigate one user-day and print a grounded incident report (Phase 9)."""
+    import tempfile
+
+    from pydantic import ValidationError
+
+    from sentinelgraph.agent.evaluate import alert_for, build_context
+    from sentinelgraph.agent.loop import investigate
+    from sentinelgraph.agent.providers import make_provider
+    from sentinelgraph.agent.schema import render_markdown
+
+    settings = _init(config, verbose, json_logs)
+    try:
+        _agent_settings(settings, provider)
+        with tempfile.TemporaryDirectory() as tmp:
+            source, feats, graph = _graph_sources(
+                settings, synthetic, tmp, parquet_dir, features_dir, graph_dir
+            )
+            ctx, features, explainer = build_context(
+                settings, source, feats, graph, attack_dir or settings.paths.attack_dir
+            )
+            alert = alert_for(settings, features, explainer, user, day)
+            report = investigate(ctx, alert, make_provider(settings.agent))
+    except (FileNotFoundError, ValueError, RuntimeError, ValidationError) as exc:
+        typer.echo(f"{exc}", err=True)
+        raise typer.Exit(code=1) from exc
+    typer.echo(report.model_dump_json(indent=2) if json_output else render_markdown(report))
+    if report.status != "validated":
+        raise typer.Exit(code=3)
+
+
+@app.command("agent-evaluate")
+def agent_evaluate(
+    config: ConfigOption = None,
+    provider: ProviderOption = None,
+    split: Annotated[str, typer.Option(help="validate or test.")] = "test",
+    limit: Annotated[
+        int | None, typer.Option(help="Investigate a seeded random sample of this many alerts.")
+    ] = None,
+    synthetic: SyntheticEvalOption = False,
+    parquet_dir: ParquetDirOption = None,
+    features_dir: FeaturesDirOption = None,
+    graph_dir: GraphDirOption = None,
+    attack_dir: AttackDirOption = None,
+    output_dir: Annotated[
+        Path | None, typer.Option(help="Results folder (default: <results_dir>/agent).")
+    ] = None,
+    label_file: Annotated[
+        Path | None,
+        typer.Option(
+            help="Labelling sheet to write (default: agent.label_file; with --synthetic, "
+            "<output-dir>/reports_to_label.csv). Never overwrites a sheet with labels."
+        ),
+    ] = None,
+    no_labels: Annotated[bool, typer.Option("--no-labels", help="Write no sheet.")] = False,
+    verbose: VerboseOption = False,
+    json_logs: JsonLogsOption = False,
+) -> None:
+    """Write an incident report for every alert of a split and evaluate them (Phase 9).
+
+    Measures citation validity and numeric consistency (first draft and final),
+    cost and latency, and writes the human labelling sheet. A real provider is
+    billed for every report: try --limit first.
+    """
+    import shlex
+    import sys
+    import tempfile
+
+    from pydantic import ValidationError
+
+    from sentinelgraph.agent.evaluate import run_agent_evaluation
+
+    settings = _init(config, verbose, json_logs)
+    target = output_dir or settings.paths.results_dir / "agent"
+    sheet = None
+    if not no_labels:
+        sheet = label_file or (
+            target / "reports_to_label.csv" if synthetic else settings.agent.label_file
+        )
+    command = "sentinelgraph " + " ".join(shlex.quote(a) for a in sys.argv[1:])
+    try:
+        _agent_settings(settings, provider)
+        with tempfile.TemporaryDirectory() as tmp:
+            source, feats, graph = _graph_sources(
+                settings, synthetic, tmp, parquet_dir, features_dir, graph_dir
+            )
+            paths, _ = run_agent_evaluation(
+                settings,
+                source,
+                feats,
+                graph,
+                attack_dir or settings.paths.attack_dir,
+                target,
+                split=split,
+                limit=limit,
+                label_file=sheet,
+                command=command,
+            )
+    except (FileNotFoundError, FileExistsError, ValueError, RuntimeError, ValidationError) as exc:
+        typer.echo(f"{exc}", err=True)
+        raise typer.Exit(code=1) from exc
+    typer.echo(paths["markdown"].read_text(encoding="utf-8"))
+    typer.echo("Wrote " + ", ".join(str(p) for p in paths.values()))
+
+
+@app.command("agent-score-labels")
+def agent_score_labels(
+    config: ConfigOption = None,
+    labels: Annotated[
+        Path | None, typer.Option(help="The filled-in sheet (default: agent.label_file).")
+    ] = None,
+    output_dir: Annotated[
+        Path | None, typer.Option(help="Results folder (default: <results_dir>/agent).")
+    ] = None,
+    verbose: VerboseOption = False,
+    json_logs: JsonLogsOption = False,
+) -> None:
+    """Score the human labels (technique_correct, faithful, actionable) of the sheet."""
+    import json
+
+    from sentinelgraph.agent.evaluate import render_labels, score_labels
+
+    settings = _init(config, verbose, json_logs)
+    sheet = labels or settings.agent.label_file
+    target = output_dir or settings.paths.results_dir / "agent"
+    try:
+        scores = score_labels(sheet)
+    except FileNotFoundError as exc:
+        typer.echo(f"{exc}", err=True)
+        raise typer.Exit(code=1) from exc
+    target.mkdir(parents=True, exist_ok=True)
+    text = render_labels(scores)
+    (target / "human_labels.md").write_text(text, encoding="utf-8", newline="\n")
+    (target / "human_labels.json").write_text(
+        json.dumps(scores, indent=1) + "\n", encoding="utf-8", newline="\n"
+    )
+    typer.echo(text)
+    typer.echo(f"Wrote {target / 'human_labels.md'}, {target / 'human_labels.json'}")
+
+
 @app.command()
 def stream() -> None:
     """Replay events through the streaming scorer (Phase 10)."""

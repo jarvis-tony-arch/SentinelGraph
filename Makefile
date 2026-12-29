@@ -17,6 +17,7 @@ CLI := $(BIN)/sentinelgraph
         ablate ablate-synthetic graph graph-evaluate graph-synthetic attack-paths \
         attack-paths-learned detectors detectors-synthetic setup-tracking explain explain-synthetic \
         setup-rag attack-ingest attack-evaluate attack-fixture \
+        setup-agent agent-evaluate agent-synthetic agent-labels \
         serve dashboard clean
 
 help:  ## List targets
@@ -35,13 +36,18 @@ setup-tracking: setup  ## As setup, plus the optional MLflow tracking extra
 setup-rag: setup  ## As setup, plus the optional rag extra (CPU PyTorch, sentence-transformers, FAISS)
 	$(BIN)/python -m pip install -r requirements-rag.lock
 
-lock:  ## Re-pin requirements.lock, requirements-tracking.lock and requirements-rag.lock (needs uv)
+setup-agent: setup  ## As setup, plus the optional agent extra (Anthropic and OpenAI SDKs)
+	$(BIN)/python -m pip install -r requirements-agent.lock
+
+lock:  ## Re-pin requirements.lock and the tracking, rag and agent locks (needs uv)
 	uv pip compile pyproject.toml --extra dev --universal --python-version 3.12 -o requirements.lock
 	uv pip compile pyproject.toml --extra dev --extra tracking --universal --python-version 3.12 \
 		-o requirements-tracking.lock
 	uv pip compile pyproject.toml --extra dev --extra rag --universal --python-version 3.12 \
 		-c requirements.lock --index-url https://pypi.org/simple --extra-index-url https://download.pytorch.org/whl/cpu \
 		--index-strategy unsafe-best-match --emit-index-url -o requirements-rag.lock
+	uv pip compile pyproject.toml --extra dev --extra agent --universal --python-version 3.12 \
+		-c requirements.lock -o requirements-agent.lock
 
 lint:  ## Ruff lint + format check
 	$(BIN)/ruff check .
@@ -131,6 +137,17 @@ attack-fixture:  ## BM25 retrieval on the small STIX fixture (no download, no mo
 	$(CLI) attack-ingest --source tests/fixtures/attack_mini.json --attack-dir results/attack_fixture
 	$(CLI) attack-search "network logons to many new remote hosts" --mode bm25 \
 		--attack-dir results/attack_fixture
+
+agent-evaluate:  ## Incident reports for every test alert + labelling sheet -> results/agent/
+	$(CLI) agent-evaluate
+
+agent-synthetic:  ## Incident reports on the synthetic fixture, offline template -> results/agent_synthetic/
+	$(CLI) attack-ingest --source tests/fixtures/attack_mini.json --attack-dir results/attack_fixture
+	$(CLI) agent-evaluate --synthetic --provider template --attack-dir results/attack_fixture \
+		--output-dir results/agent_synthetic
+
+agent-labels:  ## Score the human labels in eval/reports_to_label.csv
+	$(CLI) agent-score-labels
 
 serve:  ## Phase 11
 	$(CLI) serve

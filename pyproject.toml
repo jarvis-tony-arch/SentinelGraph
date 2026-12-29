@@ -49,6 +49,12 @@ rag = [
     "sentence-transformers==6.3.0",
     "torch==2.16.0",
 ]
+# LLM providers for the investigation agent (Phase 9): optional,
+# `pip install -r requirements-agent.lock`. The offline template mode needs neither.
+agent = [
+    "anthropic==2.25.0",
+    "openai==3.76.1",
+]
 
 [project.scripts]
 sentinelgraph = "sentinelgraph.cli:app"
