@@ -4,6 +4,52 @@ All notable changes are listed here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow
 [Semantic Versioning](https://semver.org/).
 
+## [0.11.0] - Phase 10: streaming detection
+
+### Added
+- `sentinelgraph stream-produce`: replays the auth events in event-time
+  order to the `auth-events` topic at `stream.speedup` (default 1,000×),
+  with day-end and end-of-replay watermarks.
+- `sentinelgraph stream`: the Kafka scorer. It warms up on the days before
+  the stream (or loads that state), keeps per-user and graph state in
+  memory, updates the 26 features and the new-edge link surprise
+  incrementally, and publishes at most one alert per user-day to `alerts`.
+  A restarted scorer resumes after its last closed day.
+- Time-of-day detectors: ECOD fitted on fit-window days cut at 1-21 h
+  (`stream.snapshot_hours`) plus the batch full-day detector, with
+  thresholds calibrated together on the validation days for
+  `stream.alerts_per_day` alerts per day. No labels, no test data.
+- Checkpoints at each day end to a file or Redis (`warm`, `latest` and
+  `evaluate` slots, settings fingerprint, SHA-256).
+- `sentinelgraph stream-evaluate`: in-process replay of the test window
+  with throughput, p50/p99 latency, memory, time to detect per red-team user
+  against batch, and a consistency check against batch on the same events
+  and against the stored Phase 4/5 tables.
+- Optional `stream` extra (confluent-kafka 2.16.2, redis 8.2.1) with
+  `requirements-stream.lock`; `Dockerfile` and `docker-compose.yml`
+  (Redpanda, Redis, producer, scorer); Makefile targets `setup-stream`,
+  `stream-up`, `stream-down`, `stream`, `stream-produce`,
+  `stream-evaluate`, `stream-synthetic`.
+- CI: the streaming scorer on synthetic data, and an integration test
+  against real Redpanda and Redis containers.
+- Real-data results in `docs/results/phase10/`.
+
+### Changed
+- `features/daily.py` exposes its builder (`FeatureBuilder`,
+  `DayAccumulator`, `feed_days`) for the scorer; batch output is unchanged.
+
+### Results (LANL test window, days 15-29)
+- Streamed end-of-day features and scores equal batch on all 148,738
+  user-days; edge surprises on all 66,091 edges.
+- 79,128 events/s read (27,082 scored), 58.0 / 97.1 ms p50 / p99 per
+  5,000-event message, peak 2.44 GB, 81 min including the 28.5 min warm-up.
+- Time to detect: streaming 3 of 39 red-team users, median -8 h 38 min;
+  batch top 50 per day 6 of 39, median 11 h 24 min.
+
+### Not done
+- The real-data replay through Redpanda: Docker Desktop did not start on
+  the laptop. The Kafka path is tested on synthetic data.
+
 ## [0.10.0] - Phase 9: investigation agent
 
 ### Added

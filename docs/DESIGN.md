@@ -1071,3 +1071,130 @@ template, so it tests the plumbing, not a model's faithfulness.
 - The 30 human labels are pending.
 - The number check matches values, not their meaning: a correct number
   attached to the wrong quantity passes.
+
+## Phase 10: streaming detection
+
+The batch pipeline scores a user-day once the day is over. The streaming
+scorer reads the same events one message at a time and can alert during the
+day. At the end of each day it closes that day exactly as the batch code does,
+so the streamed and batch tables agree.
+
+### Messages and brokers (`stream/messages.py`, `stream/broker.py`)
+- An event message is an Arrow IPC record batch (`stream.batch_events`
+  events, default 5,000) with a `produced_at` header set at send time. A
+  control message is JSON: `day_end` (a watermark: every event of that day
+  has been sent) or `end` (the replay is over).
+- One interface, two brokers: an in-process FIFO (`MemoryBroker`, used by
+  `stream-evaluate`, the tests and CI) and Kafka through confluent-kafka
+  (`KafkaBroker`; Redpanda in docker-compose, port 19092 on the host). Topics
+  `auth-events` and `alerts` have one partition each, so the events of a day
+  stay in order.
+
+### Producer (`stream/replay.py`, `sentinelgraph stream-produce`)
+- Reads the Parquet store day by day in timestamp order (the ingest already
+  sorts each day) and paces the messages: at a speed-up S, an event that is t
+  seconds after the first one is sent t / S seconds after the replay starts
+  (default 1,000×: one LANL day in 86 s; on the laptop one scorer keeps up
+  with about 410×, see below). `speedup 0` sends as fast as possible. It reports how far it fell behind the schedule and checks that
+  no event goes back in time.
+
+### Scorer state (`stream/state.py`, `stream/graph.py`, `stream/scorer.py`)
+- Warm-up (or load from the `warm` checkpoint): the fit days go through the
+  Phase 4 `FeatureBuilder` and the Phase 5 `GraphBuilder`, as in batch.
+  The validation days and any later warm-up days are then replayed through
+  the scorer itself, message by message.
+- `IntradayFeatures` keeps, for every user active so far today, all the
+  counters the 26 features need (counts, distinct sets, first-seen sets
+  against the history, hour histogram, 10-minute buckets, failure bursts,
+  the running destination entropy). Each message updates them with numpy
+  group operations. A user's features can be read at any point of the day.
+  At day end they are bit-identical to `FeatureBuilder.finish_day`: the
+  destination entropy is then recomputed with the batch arithmetic, because
+  the incremental form differs in the last bits and ECOD's step functions
+  can turn that into a different score.
+- `IntradayGraph` scores each new (user, destination) edge when it first
+  appears, with the Phase 5 link-surprise formula on history only. It does
+  the community refresh that `GraphBuilder.add_day` would do at the start of
+  the day, before any edge is scored. Edges at or above the Phase 5 path
+  threshold are recorded as anomalous hops for the alert.
+- At a `day_end` watermark: final features, `finish_day` and
+  `GraphBuilder.add_day` on the same events (which update the history for
+  the next day), end-of-day alerts, and a checkpoint.
+
+### Scoring and alerts
+- A partial day is not a full day. A user at 03:00 has done a fraction of a
+  day's logons, so a detector fitted on full days sees every morning as
+  quiet. The scorer therefore has one detector per time of day: ECOD on the
+  same 26 features, fitted on fit-window days cut at 1, 2, 4, 6, 9, 12, 15,
+  18 and 21 h (`stream.snapshot_hours`). The full-day detector is the
+  Phase 7 batch detector. A message is scored by the detector of the last
+  cut its latest event has passed.
+- Thresholds: replaying the validation days records the highest score each
+  validation user-day reached under each detector. Each detector's
+  threshold is the same quantile q of its scores, and q is the lowest level
+  at which at most `stream.alerts_per_day` × (validation days) distinct
+  user-days would alert. So the alert budget matches batch (50 per day) and
+  is spread over the day. Labels are never read; the test window is not
+  used.
+- At most one alert per user-day, the first time one of the thresholds is
+  reached; a user-day whose final score reaches the full-day threshold but
+  never crossed a partial-day one is alerted at the end of the day. An alert
+  carries the score, the detector and threshold, the top 3 features and up
+  to 5 anomalous hops, and goes to the `alerts` topic.
+
+### Checkpoints (`stream/checkpoint.py`)
+- The state is in memory; a pickle of it is written to a file or to Redis
+  (32 MB chunks plus a metadata key with a SHA-256) in two slots: `warm`
+  (before the first streamed day, reused by every run with the same
+  settings) and `latest` (after each closed day). A fingerprint of the
+  settings that shape the state guards both.
+- `sentinelgraph stream` resumes from `latest`, so a restarted scorer goes
+  on after its last closed day. The Kafka consumer group continues from its
+  committed offset, and re-delivered events of a closed day are skipped.
+  Checkpoints are only loaded from the deployment's own stores.
+
+### Evaluation (`stream/evaluate.py`, `sentinelgraph stream-evaluate`)
+- Throughput (events/s), processing time per message (p50/p99, also
+  weighted by events), end-to-end latency from send to scored on Kafka, the
+  time spent closing days and checkpointing, and peak memory.
+- Consistency: the end-of-day features and full-day scores against
+  `finish_day` on the same events, and the streamed edge surprises against
+  `GraphBuilder.add_day`; also against the stored Phase 4 and Phase 5
+  tables when present. Tolerance 1e-9, relative.
+- Time to detect per red-team user: from the user's first red-team event to
+  the first streaming alert on a red-team user-day, against the batch rule
+  (the full-day detector's top 50 per day, available once the day is over).
+  Labels are read here only; a test checks that the scorer never imports
+  them.
+
+### Results (real LANL data, test window, `docs/results/phase10/`)
+- Consistency: end-of-day features and scores equal batch on all 148,738
+  test user-days (bit-identical on the same events, within 8.9e-16 of the
+  stored Phase 4 table); new-edge surprises equal batch on all 66,091 edges.
+- 249.3 M events in 3,150 s (79,128 events/s read, 27,082 scored events/s);
+  58.0 ms p50 and 97.1 ms p99 per 5,000-event message; peak memory 2.44 GB;
+  147 MB per checkpoint.
+- 536 alerts (35.7 per day against a validation budget of 50). Time to
+  detect: streaming detects 3 of 39 red-team users with a median delay of
+  -8 h 38 min (flagged before that day's first red-team event); batch
+  detects 6 with 11 h 24 min. Streaming is earlier but finds fewer.
+
+### Runtime (16-core, 24 GB Windows laptop)
+Warm-up from Parquet 28.5 min (then loaded from the `warm` checkpoint);
+streaming the 15 test days 52.5 min; 81 min in all.
+
+## Known limitations carried into Phase 11
+- One scorer processes a LANL day in about 210 s, so it keeps up with a
+  replay of about 410× real time, not the default 1,000×. Topics have one
+  partition and the scorer is single-threaded; partitioning by user would
+  scale it, at the cost of the global graph and peer-group state.
+- Streaming detects fewer red-team users than the batch top 50 (3 against
+  6 of 39). Its thresholds are fixed from the validation days, and the test
+  days score lower, so it raises 36 alerts a day instead of 50. A per-day
+  adaptive budget would help but must not look at the rest of the day.
+- The peer-deviation feature is recomputed over all active users for every
+  message; it dominates the per-message time.
+- The Redpanda replay of real data at 1,000× was not run: Docker Desktop did
+  not start on the laptop. The Kafka path is tested on synthetic data
+  (compose and CI).
+- Checkpoints are pickles: load them only from the deployment's own stores.

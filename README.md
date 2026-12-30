@@ -80,6 +80,17 @@ streaming scoring and grounded incident reports. The full plan is in
 > With the template, all 750 test reports pass (14,624 of 14,624 numbers consistent), which
 > checks the plumbing, not a model; 30 reports await human labels. Details:
 > [`docs/results/phase9/`](docs/results/phase9/); reproduce with `make agent-evaluate`.
+>
+> **Streaming detection (Phase 10):** a replay producer sends events in event-time order to
+> Redpanda (or an in-process broker); the scorer keeps per-user and graph state in memory,
+> updates the features and link surprise incrementally, alerts during the day with
+> time-of-day detectors, and checkpoints to Redis or a file. On the test window, its
+> end-of-day features, scores and edge surprises equal batch on all 148,738 user-days and
+> 66,091 edges. It reads 79 k events/s (27 k scored) at 58 ms p50 / 97 ms p99 per 5,000-event
+> message and 2.4 GB peak memory. It detects 3 of 39 red-team users, with a median of 8.6 h
+> *before* their first red-team event that day; the batch top 50 detects 6, 11.4 h after.
+> Details: [`docs/results/phase10/`](docs/results/phase10/); reproduce with
+> `make stream-evaluate`.
 
 ## Status
 
@@ -95,7 +106,7 @@ streaming scoring and grounded incident reports. The full plan is in
 | 7 | Explainability | ✅ Done |
 | 8 | RAG over MITRE ATT&CK | ✅ Done (gold set awaiting review) |
 | 9 | Investigation agent | ✅ Done (template run; human labels and a real-provider run pending) |
-| 10 | Streaming detection | Planned |
+| 10 | Streaming detection | ✅ Done (Kafka replay of real data pending: Docker did not start on the laptop) |
 | 11 | API and SOC dashboard | Planned |
 | 12 | Documentation and presentation | Planned |
 
@@ -162,9 +173,12 @@ sentinelgraph attack-evaluate                   # Recall@5 / MRR on the gold set
 sentinelgraph investigate --user U1@DOM1 --day 17       # incident report for one alert
 sentinelgraph agent-evaluate                    # reports for every test alert -> results/agent/
 sentinelgraph agent-score-labels                # score eval/reports_to_label.csv
+sentinelgraph stream-evaluate                   # replay the test window in-process -> results/stream/
+sentinelgraph stream                            # Kafka scorer: consume auth-events, publish alerts
+sentinelgraph stream-produce                    # replay to Kafka at stream.speedup (default 1,000x)
 ```
 
-`train`, `stream` and `serve`
+`train` and `serve`
 already exist. Until their phase is delivered, they exit with code 2 and say which
 phase that is.
 
@@ -197,10 +211,12 @@ The LANL dataset is large and is downloaded through a short form on the LANL sit
 | `make typecheck` | strict mypy on `src/sentinelgraph` |
 | `make test` | pytest with coverage; fails below 80% |
 | `make check` | everything CI runs |
-| `make lock` | re-pin `requirements.lock` and the tracking, rag and agent locks (needs `uv`) |
+| `make lock` | re-pin `requirements.lock` and the tracking, rag, agent and stream locks (needs `uv`) |
 | `make setup-tracking` | `make setup` plus the optional MLflow extra |
 | `make setup-rag` | `make setup` plus the optional rag extra (CPU PyTorch, sentence-transformers, FAISS) |
 | `make setup-agent` | `make setup` plus the optional agent extra (Anthropic and OpenAI SDKs) |
+| `make setup-stream` | `make setup` plus the optional stream extra (confluent-kafka, redis) |
+| `make stream-up` / `make stream-down` | start / stop Redpanda and Redis with docker compose |
 
 `make setup` installs pre-commit hooks that run ruff, mypy and basic file checks
 on every commit.
@@ -225,6 +241,13 @@ template provider by default. For a language model, `make setup-agent`, then set
 need `SENTINELGRAPH_AGENT__MODEL`). Paid providers cost money per report; the cost is
 in `agent_eval.md`. See [`docs/results/phase9/`](docs/results/phase9/README.md).
 
+**Streaming over Kafka (optional).** `stream-evaluate` needs nothing extra. For a
+real broker: `make setup-stream stream-up`, then `make stream` in one terminal and
+`make stream-produce` in another (Redpanda on `localhost:19092`, Redis on 6379). Or
+run the whole stack in containers with `docker compose up --build`; on Linux, set
+`SENTINELGRAPH_UID=$(id -u)` and `SENTINELGRAPH_GID=$(id -g)` so the mounted `data/`
+and `results/` stay yours. The API and dashboard join the compose file in Phase 11.
+
 Changes are listed in [`CHANGELOG.md`](CHANGELOG.md).
 
 ## Project structure
@@ -240,6 +263,7 @@ src/sentinelgraph/
 ├── explain/     # per-alert reasons (exact ECOD terms, user baselines), global view, sanity checks
 ├── attack/      # ATT&CK ingest, BM25 + dense + RRF + reranker, query builder, gold-set evaluation
 ├── agent/       # investigation tools, providers, report schema, post-check, evaluation
+├── stream/      # replay producer, brokers, incremental state, streaming scorer, checkpoints
 ├── evaluation/  # time-split harness, bootstrap CIs, reports, data profile
 ├── utils/       # structured logging, run metadata
 ├── synthetic.py # synthetic LANL-format data generator
@@ -270,6 +294,7 @@ tests/           # pytest suite and synthetic fixtures
 | `sentinelgraph attack-ingest` (Phase 8) | ATT&CK v20.2 bundle (47 MB) -> 2,372 chunks | 1.9 s (after download) | |
 | `sentinelgraph attack-evaluate` (Phase 8) | 40 gold pairs × 4 modes, models on CPU | 96 s (51 s models and embeddings) | 1.2 GB |
 | `sentinelgraph agent-evaluate` (Phase 9, template) | 750 test alerts, hybrid + reranker search | 44 min (3.4 s per report) | 2.9 GB |
+| `sentinelgraph stream-evaluate` (Phase 10) | days 15-29, 249 M events (85 M scored), warm-up from Parquet | 81 min (28.5 warm-up + 52.5 streaming) | 2.4 GB |
 | `sentinelgraph explain` (Phase 7) | 1,100 alerts, reasons and sanity checks | 5.7 s | 0.36 GB |
 | `sentinelgraph detectors` (Phase 6) | 2,052 weight vectors on validation, then 10 methods × 2 splits, 1,000 bootstrap resamples | 4.9 min | 0.75 GB |
 
