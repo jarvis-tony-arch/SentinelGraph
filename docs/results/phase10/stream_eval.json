@@ -1,0 +1,614 @@
+{
+  "run": {
+    "broker": "memory",
+    "command": "sentinelgraph stream-evaluate --json-logs",
+    "days": [
+      15,
+      16,
+      17,
+      18,
+      19,
+      20,
+      21,
+      22,
+      23,
+      24,
+      25,
+      26,
+      27,
+      28,
+      29
+    ],
+    "batch_events": 5000,
+    "speedup": 0.0,
+    "alerts_per_day": 50,
+    "warm_up": {
+      "source": "warm-up",
+      "days": [
+        0,
+        14
+      ],
+      "seconds": 1710.2,
+      "validation_days": 7,
+      "validation_user_days": 72450,
+      "calibration_quantile": 0.9974394327358678,
+      "validation_alerts": 350
+    },
+    "stream_seconds": 3150.288859500004,
+    "end_to_end_meaningful": false,
+    "paced": false,
+    "peak_rss_mb": 2198.1,
+    "score_threshold": 67.83249971323133,
+    "detector_hours": [
+      1.0,
+      2.0,
+      4.0,
+      6.0,
+      9.0,
+      12.0,
+      15.0,
+      18.0,
+      21.0,
+      24.0
+    ],
+    "thresholds": [
+      77.1811,
+      79.3587,
+      79.3968,
+      90.6191,
+      83.7887,
+      83.1653,
+      84.345,
+      85.2898,
+      85.944,
+      67.8325
+    ],
+    "hop_threshold": 13.694110990533348,
+    "population": "users_only",
+    "sentinelgraph_version": "0.10.0",
+    "git_commit": "2eb81c9e4e89ca7cab3acfac6d5d3e9c491128dc",
+    "total_seconds": 4864.1
+  },
+  "throughput": {
+    "events": 249277278,
+    "scored_events": 85315530,
+    "stream_seconds": 3150.29,
+    "events_per_second": 79128,
+    "scored_events_per_second": 27082,
+    "busy_seconds": 3060.75,
+    "day_close_seconds": 43.46,
+    "checkpoint_seconds": 10.79
+  },
+  "latency": {
+    "messages": 51326,
+    "events_per_message_mean": 4856.7,
+    "processing_ms_p50": 57.96965000263299,
+    "processing_ms_p99": 97.09352499521628,
+    "processing_ms_p50_by_event": 58.19610000617104,
+    "processing_ms_p99_by_event": 97.26200000295648
+  },
+  "memory": {
+    "peak_rss_mb": 2444.1,
+    "checkpoint_mb": 147.4
+  },
+  "alerts": {
+    "total": 536,
+    "per_day": [
+      {
+        "day": 15,
+        "events": 6482326,
+        "alerts": 54,
+        "end_of_day_alerts": 4,
+        "user_days": 12736
+      },
+      {
+        "day": 16,
+        "events": 5311666,
+        "alerts": 31,
+        "end_of_day_alerts": 1,
+        "user_days": 9586
+      },
+      {
+        "day": 17,
+        "events": 4038007,
+        "alerts": 25,
+        "end_of_day_alerts": 0,
+        "user_days": 5350
+      },
+      {
+        "day": 18,
+        "events": 3890817,
+        "alerts": 19,
+        "end_of_day_alerts": 1,
+        "user_days": 5163
+      },
+      {
+        "day": 19,
+        "events": 3727269,
+        "alerts": 18,
+        "end_of_day_alerts": 0,
+        "user_days": 5522
+      },
+      {
+        "day": 20,
+        "events": 6567421,
+        "alerts": 42,
+        "end_of_day_alerts": 4,
+        "user_days": 12802
+      },
+      {
+        "day": 21,
+        "events": 6849029,
+        "alerts": 51,
+        "end_of_day_alerts": 9,
+        "user_days": 12867
+      },
+      {
+        "day": 22,
+        "events": 6688981,
+        "alerts": 44,
+        "end_of_day_alerts": 3,
+        "user_days": 12740
+      },
+      {
+        "day": 23,
+        "events": 5531710,
+        "alerts": 41,
+        "end_of_day_alerts": 0,
+        "user_days": 10064
+      },
+      {
+        "day": 24,
+        "events": 4196008,
+        "alerts": 17,
+        "end_of_day_alerts": 0,
+        "user_days": 5591
+      },
+      {
+        "day": 25,
+        "events": 4109362,
+        "alerts": 13,
+        "end_of_day_alerts": 2,
+        "user_days": 5527
+      },
+      {
+        "day": 26,
+        "events": 6776810,
+        "alerts": 35,
+        "end_of_day_alerts": 8,
+        "user_days": 12768
+      },
+      {
+        "day": 27,
+        "events": 7151050,
+        "alerts": 43,
+        "end_of_day_alerts": 4,
+        "user_days": 12581
+      },
+      {
+        "day": 28,
+        "events": 7012961,
+        "alerts": 53,
+        "end_of_day_alerts": 3,
+        "user_days": 12652
+      },
+      {
+        "day": 29,
+        "events": 6982113,
+        "alerts": 50,
+        "end_of_day_alerts": 3,
+        "user_days": 12789
+      }
+    ]
+  },
+  "consistency": {
+    "same_events": {
+      "rows_a": 148738,
+      "rows_b": 148738,
+      "rows_matched": 148738,
+      "only_a": 0,
+      "only_b": 0,
+      "max_abs_diff": 0.0,
+      "worst_column": "total_events",
+      "cells_over_tolerance": 0,
+      "equal": true
+    },
+    "edges_same_events": {
+      "rows_a": 66091,
+      "rows_b": 66091,
+      "rows_matched": 66091,
+      "only_a": 0,
+      "only_b": 0,
+      "max_abs_diff": 0.0,
+      "worst_column": "surprise",
+      "cells_over_tolerance": 0,
+      "equal": true
+    },
+    "stored_features": {
+      "rows_a": 148738,
+      "rows_b": 148738,
+      "rows_matched": 148738,
+      "only_a": 0,
+      "only_b": 0,
+      "max_abs_diff": 8.881784197001252e-16,
+      "worst_column": "destination_entropy",
+      "cells_over_tolerance": 0,
+      "equal": true,
+      "table": "user_day.parquet"
+    },
+    "stored_edges": {
+      "rows_a": 66091,
+      "rows_b": 66091,
+      "rows_matched": 66091,
+      "only_a": 0,
+      "only_b": 0,
+      "max_abs_diff": 0.0,
+      "worst_column": "surprise",
+      "cells_over_tolerance": 0,
+      "equal": true,
+      "table": "edge_scores.parquet"
+    }
+  },
+  "time_to_detect": {
+    "red_team_users": 39,
+    "detected_stream": 3,
+    "detected_batch": 6,
+    "stream_delay_median_seconds": -31096.0,
+    "batch_delay_median_seconds": 41017.5,
+    "alerts_on_red_team_user_days": 11,
+    "red_team_user_days": 48,
+    "users": [
+      {
+        "user": "U10379@C3521",
+        "first_redteam_day": 26,
+        "first_redteam_ts": 2303788,
+        "stream_alert_ts": null,
+        "stream_delay_seconds": null,
+        "batch_alert_ts": null,
+        "batch_delay_seconds": null
+      },
+      {
+        "user": "U1048@DOM1",
+        "first_redteam_day": 26,
+        "first_redteam_ts": 2305762,
+        "stream_alert_ts": null,
+        "stream_delay_seconds": null,
+        "batch_alert_ts": null,
+        "batch_delay_seconds": null
+      },
+      {
+        "user": "U1145@DOM1",
+        "first_redteam_day": 27,
+        "first_redteam_ts": 2373636,
+        "stream_alert_ts": null,
+        "stream_delay_seconds": null,
+        "batch_alert_ts": 2419200,
+        "batch_delay_seconds": 45564
+      },
+      {
+        "user": "U12@DOM1",
+        "first_redteam_day": 26,
+        "first_redteam_ts": 2305203,
+        "stream_alert_ts": null,
+        "stream_delay_seconds": null,
+        "batch_alert_ts": 2332800,
+        "batch_delay_seconds": 27597
+      },
+      {
+        "user": "U1306@DOM1",
+        "first_redteam_day": 15,
+        "first_redteam_ts": 1363252,
+        "stream_alert_ts": null,
+        "stream_delay_seconds": null,
+        "batch_alert_ts": null,
+        "batch_delay_seconds": null
+      },
+      {
+        "user": "U1467@C3597",
+        "first_redteam_day": 26,
+        "first_redteam_ts": 2300154,
+        "stream_alert_ts": null,
+        "stream_delay_seconds": null,
+        "batch_alert_ts": null,
+        "batch_delay_seconds": null
+      },
+      {
+        "user": "U1600@DOM1",
+        "first_redteam_day": 26,
+        "first_redteam_ts": 2304805,
+        "stream_alert_ts": null,
+        "stream_delay_seconds": null,
+        "batch_alert_ts": null,
+        "batch_delay_seconds": null
+      },
+      {
+        "user": "U212@DOM1",
+        "first_redteam_day": 26,
+        "first_redteam_ts": 2296175,
+        "stream_alert_ts": null,
+        "stream_delay_seconds": null,
+        "batch_alert_ts": null,
+        "batch_delay_seconds": null
+      },
+      {
+        "user": "U24@DOM1",
+        "first_redteam_day": 15,
+        "first_redteam_ts": 1355621,
+        "stream_alert_ts": 1299611,
+        "stream_delay_seconds": -56010,
+        "batch_alert_ts": 1382400,
+        "batch_delay_seconds": 26779
+      },
+      {
+        "user": "U293@DOM1",
+        "first_redteam_day": 26,
+        "first_redteam_ts": 2296329,
+        "stream_alert_ts": null,
+        "stream_delay_seconds": null,
+        "batch_alert_ts": 2332800,
+        "batch_delay_seconds": 36471
+      },
+      {
+        "user": "U3005@DOM1",
+        "first_redteam_day": 26,
+        "first_redteam_ts": 2301630,
+        "stream_alert_ts": null,
+        "stream_delay_seconds": null,
+        "batch_alert_ts": null,
+        "batch_delay_seconds": null
+      },
+      {
+        "user": "U3406@DOM1",
+        "first_redteam_day": 26,
+        "first_redteam_ts": 2303505,
+        "stream_alert_ts": null,
+        "stream_delay_seconds": null,
+        "batch_alert_ts": null,
+        "batch_delay_seconds": null
+      },
+      {
+        "user": "U342@DOM1",
+        "first_redteam_day": 26,
+        "first_redteam_ts": 2301831,
+        "stream_alert_ts": null,
+        "stream_delay_seconds": null,
+        "batch_alert_ts": null,
+        "batch_delay_seconds": null
+      },
+      {
+        "user": "U3718@DOM1",
+        "first_redteam_day": 28,
+        "first_redteam_ts": 2461523,
+        "stream_alert_ts": null,
+        "stream_delay_seconds": null,
+        "batch_alert_ts": null,
+        "batch_delay_seconds": null
+      },
+      {
+        "user": "U374@DOM1",
+        "first_redteam_day": 27,
+        "first_redteam_ts": 2370254,
+        "stream_alert_ts": null,
+        "stream_delay_seconds": null,
+        "batch_alert_ts": null,
+        "batch_delay_seconds": null
+      },
+      {
+        "user": "U3764@DOM1",
+        "first_redteam_day": 21,
+        "first_redteam_ts": 1852419,
+        "stream_alert_ts": null,
+        "stream_delay_seconds": null,
+        "batch_alert_ts": null,
+        "batch_delay_seconds": null
+      },
+      {
+        "user": "U415@DOM1",
+        "first_redteam_day": 15,
+        "first_redteam_ts": 1359792,
+        "stream_alert_ts": null,
+        "stream_delay_seconds": null,
+        "batch_alert_ts": null,
+        "batch_delay_seconds": null
+      },
+      {
+        "user": "U4448@DOM1",
+        "first_redteam_day": 26,
+        "first_redteam_ts": 2305554,
+        "stream_alert_ts": null,
+        "stream_delay_seconds": null,
+        "batch_alert_ts": null,
+        "batch_delay_seconds": null
+      },
+      {
+        "user": "U4978@DOM1",
+        "first_redteam_day": 26,
+        "first_redteam_ts": 2297696,
+        "stream_alert_ts": null,
+        "stream_delay_seconds": null,
+        "batch_alert_ts": null,
+        "batch_delay_seconds": null
+      },
+      {
+        "user": "U5087@DOM1",
+        "first_redteam_day": 26,
+        "first_redteam_ts": 2297658,
+        "stream_alert_ts": null,
+        "stream_delay_seconds": null,
+        "batch_alert_ts": null,
+        "batch_delay_seconds": null
+      },
+      {
+        "user": "U524@DOM1",
+        "first_redteam_day": 15,
+        "first_redteam_ts": 1361921,
+        "stream_alert_ts": null,
+        "stream_delay_seconds": null,
+        "batch_alert_ts": null,
+        "batch_delay_seconds": null
+      },
+      {
+        "user": "U655@DOM1",
+        "first_redteam_day": 29,
+        "first_redteam_ts": 2552687,
+        "stream_alert_ts": null,
+        "stream_delay_seconds": null,
+        "batch_alert_ts": null,
+        "batch_delay_seconds": null
+      },
+      {
+        "user": "U6572@DOM1",
+        "first_redteam_day": 26,
+        "first_redteam_ts": 2306980,
+        "stream_alert_ts": null,
+        "stream_delay_seconds": null,
+        "batch_alert_ts": null,
+        "batch_delay_seconds": null
+      },
+      {
+        "user": "U66@DOM1",
+        "first_redteam_day": 21,
+        "first_redteam_ts": 1847858,
+        "stream_alert_ts": 1816762,
+        "stream_delay_seconds": -31096,
+        "batch_alert_ts": 1900800,
+        "batch_delay_seconds": 52942
+      },
+      {
+        "user": "U679@DOM1",
+        "first_redteam_day": 15,
+        "first_redteam_ts": 1352110,
+        "stream_alert_ts": null,
+        "stream_delay_seconds": null,
+        "batch_alert_ts": null,
+        "batch_delay_seconds": null
+      },
+      {
+        "user": "U7311@DOM1",
+        "first_redteam_day": 15,
+        "first_redteam_ts": 1358383,
+        "stream_alert_ts": null,
+        "stream_delay_seconds": null,
+        "batch_alert_ts": null,
+        "batch_delay_seconds": null
+      },
+      {
+        "user": "U737@DOM1",
+        "first_redteam_day": 15,
+        "first_redteam_ts": 1328198,
+        "stream_alert_ts": 1339066,
+        "stream_delay_seconds": 10868,
+        "batch_alert_ts": 1382400,
+        "batch_delay_seconds": 54202
+      },
+      {
+        "user": "U7507@DOM1",
+        "first_redteam_day": 15,
+        "first_redteam_ts": 1359668,
+        "stream_alert_ts": null,
+        "stream_delay_seconds": null,
+        "batch_alert_ts": null,
+        "batch_delay_seconds": null
+      },
+      {
+        "user": "U795@DOM1",
+        "first_redteam_day": 26,
+        "first_redteam_ts": 2305081,
+        "stream_alert_ts": null,
+        "stream_delay_seconds": null,
+        "batch_alert_ts": null,
+        "batch_delay_seconds": null
+      },
+      {
+        "user": "U8168@C685",
+        "first_redteam_day": 15,
+        "first_redteam_ts": 1351641,
+        "stream_alert_ts": null,
+        "stream_delay_seconds": null,
+        "batch_alert_ts": null,
+        "batch_delay_seconds": null
+      },
+      {
+        "user": "U8170@DOM1",
+        "first_redteam_day": 15,
+        "first_redteam_ts": 1361496,
+        "stream_alert_ts": null,
+        "stream_delay_seconds": null,
+        "batch_alert_ts": null,
+        "batch_delay_seconds": null
+      },
+      {
+        "user": "U8601@DOM1",
+        "first_redteam_day": 26,
+        "first_redteam_ts": 2296449,
+        "stream_alert_ts": null,
+        "stream_delay_seconds": null,
+        "batch_alert_ts": null,
+        "batch_delay_seconds": null
+      },
+      {
+        "user": "U86@DOM1",
+        "first_redteam_day": 15,
+        "first_redteam_ts": 1328340,
+        "stream_alert_ts": null,
+        "stream_delay_seconds": null,
+        "batch_alert_ts": null,
+        "batch_delay_seconds": null
+      },
+      {
+        "user": "U8777@C1500",
+        "first_redteam_day": 15,
+        "first_redteam_ts": 1355106,
+        "stream_alert_ts": null,
+        "stream_delay_seconds": null,
+        "batch_alert_ts": null,
+        "batch_delay_seconds": null
+      },
+      {
+        "user": "U8777@C3388",
+        "first_redteam_day": 15,
+        "first_redteam_ts": 1353700,
+        "stream_alert_ts": null,
+        "stream_delay_seconds": null,
+        "batch_alert_ts": null,
+        "batch_delay_seconds": null
+      },
+      {
+        "user": "U8777@C583",
+        "first_redteam_day": 27,
+        "first_redteam_ts": 2365209,
+        "stream_alert_ts": null,
+        "stream_delay_seconds": null,
+        "batch_alert_ts": null,
+        "batch_delay_seconds": null
+      },
+      {
+        "user": "U8840@DOM1",
+        "first_redteam_day": 15,
+        "first_redteam_ts": 1362624,
+        "stream_alert_ts": null,
+        "stream_delay_seconds": null,
+        "batch_alert_ts": null,
+        "batch_delay_seconds": null
+      },
+      {
+        "user": "U9263@DOM1",
+        "first_redteam_day": 29,
+        "first_redteam_ts": 2552687,
+        "stream_alert_ts": null,
+        "stream_delay_seconds": null,
+        "batch_alert_ts": null,
+        "batch_delay_seconds": null
+      },
+      {
+        "user": "U995@DOM1",
+        "first_redteam_day": 26,
+        "first_redteam_ts": 2303870,
+        "stream_alert_ts": null,
+        "stream_delay_seconds": null,
+        "batch_alert_ts": null,
+        "batch_delay_seconds": null
+      }
+    ]
+  }
+}
