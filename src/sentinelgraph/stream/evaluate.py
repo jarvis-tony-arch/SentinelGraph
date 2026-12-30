@@ -448,7 +448,7 @@ def run_stream_evaluation(
         days[0],
         make_checkpointer(cfg, "warm"),
         memory,
-        live=make_checkpointer(cfg, "latest"),
+        live=make_checkpointer(cfg, "evaluate"),
     )
     broker = MemoryBroker()
     pacer = Pacer(speedup)

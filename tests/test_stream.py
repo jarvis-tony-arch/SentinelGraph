@@ -324,7 +324,8 @@ def test_stream_evaluation_matches_batch(parquet, tmp_path):
     text = (tmp_path / "out" / "stream_eval.md").read_text()
     assert "equal" in text and "Time to detect" in text
     assert (tmp_path / "checkpoint" / "warm.pkl").is_file()
-    assert (tmp_path / "checkpoint" / "latest.pkl").is_file()
+    assert (tmp_path / "checkpoint" / "evaluate.pkl").is_file()
+    assert not (tmp_path / "checkpoint" / "latest.pkl").exists()  # the live scorer's slot
 
 
 def test_warm_state_and_resume_from_checkpoints(parquet, tmp_path):

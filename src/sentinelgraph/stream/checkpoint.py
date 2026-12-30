@@ -1,11 +1,13 @@
 """State snapshots at day boundaries: to a file, to Redis, or nowhere.
 
-The scorer's state lives in memory (for speed). Two slots: ``warm`` holds the
+The scorer's state lives in memory (for speed). Slots: ``warm`` holds the
 state built before the first streamed day (reused by every later run with the
-same settings), ``latest`` the live state after each closed day, so a
-restarted scorer resumes from the last closed day instead of warming up
-again. A snapshot carries a fingerprint of the settings it was built with; one
-that does not match is ignored.
+same settings); ``latest`` the live state of ``sentinelgraph stream`` after
+each closed day, so a restarted scorer resumes from the last closed day
+instead of warming up again; ``evaluate`` the same for ``stream-evaluate``,
+which never resumes, so an evaluation does not move the live scorer on. A
+snapshot carries a fingerprint of the settings it was built with; one that
+does not match is ignored.
 
 Pickles are only loaded from stores this deployment writes (a local folder,
 its own Redis). Do not point the scorer at a store others can write to.
@@ -61,7 +63,7 @@ def _check(blob: bytes, meta: dict[str, Any]) -> dict[str, Any]:
     return state
 
 
-SLOTS = ("warm", "latest")
+SLOTS = ("warm", "latest", "evaluate")
 
 
 class FileCheckpoint:
