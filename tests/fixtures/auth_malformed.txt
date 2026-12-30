@@ -1,0 +1,12 @@
+1,U1@DOM1,U1@DOM1,C1,C2,Kerberos,Network,LogOn,Success
+5,U2@DOM1,U2@DOM1,C3,C3,?,?,LogOff,Success
+10,C7$@DOM1,C7$@DOM1,C7,C1,Kerberos,Network,TGS,Success
+12,U1@DOM1,U1@DOM1,C1,C2,Kerberos,Network
+15,SYSTEM@C9,SYSTEM@C9,C9,C9,Negotiate,Service,LogOn,Success
+20,U3@DOM1,U3@DOM1,C4,C5,NTLM,Network,LogOn,Fail,EXTRA
+abc,U4@DOM1,U4@DOM1,C4,C5,NTLM,Network,LogOn,Success
+30,U4@DOM1,U4@DOM1,C4,C5,NTLM,Network,LogOn,Maybe
+35,,U4@DOM1,C4,C5,NTLM,Network,LogOn,Success
+86400,U1@DOM1,U5@DOM1,C1,C6,NTLM,Network,LogOn,Success
+86399,ANONYMOUS LOGON@C586,ANONYMOUS LOGON@C586,C8,C586,NTLM,Network,LogOn,Success
+172800,U2@DOM1,U2@DOM1,C3,C2,Kerberos,Network,LogOn,Fail

@@ -1,0 +1,7 @@
+Query: Access spread across many hosts in the network. The same account used from many different computers. Authentication to many different remote systems. Far more failed logons than this account usually has. Accesses many more hosts than peer accounts that share its usual computer. Network logon to a remote computer (logon type 3). Workstation unlock (logon type 7). Remote desktop logon (logon type 10). Kerberos authentication. NTLM authentication. Negotiate authentication. Kerberos service ticket requests. Kerberos ticket-granting ticket requests. A successful logon right after repeated failures.
+ATT&CK v20.2, mode hybrid_rerank:
+  1. T1110.003 Brute Force: Password Spraying (Credential Access)  https://attack.mitre.org/techniques/T1110/003
+  2. T1110.001 Brute Force: Password Guessing (Credential Access)  https://attack.mitre.org/techniques/T1110/001
+  3. T1110 Brute Force (Credential Access)  https://attack.mitre.org/techniques/T1110
+  4. T1110.004 Brute Force: Credential Stuffing (Credential Access)  https://attack.mitre.org/techniques/T1110/004
+  5. T1133 External Remote Services (Persistence, Initial Access)  https://attack.mitre.org/techniques/T1133

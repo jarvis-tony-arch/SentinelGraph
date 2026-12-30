@@ -1,0 +1,450 @@
+{
+  "auth": {
+    "events": 1051430459,
+    "days": 58,
+    "failure_rate": 0.012212227532586632,
+    "unique_computers": 17666,
+    "by_account_type": {
+      "user": {
+        "events": 341692445,
+        "unique_source_accounts": 30342,
+        "source_account_days": 596172
+      },
+      "machine": {
+        "events": 633193503,
+        "unique_source_accounts": 17586,
+        "source_account_days": 578284
+      },
+      "anonymous": {
+        "events": 33534047,
+        "unique_source_accounts": 12449,
+        "source_account_days": 119472
+      },
+      "system": {
+        "events": 43010464,
+        "unique_source_accounts": 20176,
+        "source_account_days": 310572
+      },
+      "other": {
+        "events": 0,
+        "unique_source_accounts": 0,
+        "source_account_days": 0
+      }
+    },
+    "unknown_value_share": {
+      "source_computer": 0.0,
+      "destination_computer": 0.0,
+      "authentication_type": 0.5548163589961207,
+      "logon_type": 0.14004734002099134,
+      "authentication_orientation": 0.0
+    },
+    "per_day": {
+      "0": {
+        "events": 15740768,
+        "failures": 109731,
+        "unique_source_accounts": 33593
+      },
+      "1": {
+        "events": 17562411,
+        "failures": 110711,
+        "unique_source_accounts": 29343
+      },
+      "2": {
+        "events": 15585892,
+        "failures": 90713,
+        "unique_source_accounts": 24365
+      },
+      "3": {
+        "events": 13473124,
+        "failures": 76013,
+        "unique_source_accounts": 15843
+      },
+      "4": {
+        "events": 13398148,
+        "failures": 75573,
+        "unique_source_accounts": 15699
+      },
+      "5": {
+        "events": 18557382,
+        "failures": 116983,
+        "unique_source_accounts": 33703
+      },
+      "6": {
+        "events": 19381578,
+        "failures": 111487,
+        "unique_source_accounts": 32428
+      },
+      "7": {
+        "events": 19394283,
+        "failures": 125130,
+        "unique_source_accounts": 32069
+      },
+      "8": {
+        "events": 19374688,
+        "failures": 121252,
+        "unique_source_accounts": 32251
+      },
+      "9": {
+        "events": 18141723,
+        "failures": 84519,
+        "unique_source_accounts": 28693
+      },
+      "10": {
+        "events": 14170694,
+        "failures": 59865,
+        "unique_source_accounts": 17751
+      },
+      "11": {
+        "events": 14012543,
+        "failures": 89124,
+        "unique_source_accounts": 16973
+      },
+      "12": {
+        "events": 19870848,
+        "failures": 169603,
+        "unique_source_accounts": 34684
+      },
+      "13": {
+        "events": 20807377,
+        "failures": 154840,
+        "unique_source_accounts": 33375
+      },
+      "14": {
+        "events": 20105363,
+        "failures": 136648,
+        "unique_source_accounts": 43423
+      },
+      "15": {
+        "events": 18422254,
+        "failures": 122004,
+        "unique_source_accounts": 35310
+      },
+      "16": {
+        "events": 15886619,
+        "failures": 86224,
+        "unique_source_accounts": 26170
+      },
+      "17": {
+        "events": 13422705,
+        "failures": 70084,
+        "unique_source_accounts": 17562
+      },
+      "18": {
+        "events": 13208787,
+        "failures": 67182,
+        "unique_source_accounts": 16509
+      },
+      "19": {
+        "events": 13138831,
+        "failures": 66423,
+        "unique_source_accounts": 16965
+      },
+      "20": {
+        "events": 18258747,
+        "failures": 124746,
+        "unique_source_accounts": 33411
+      },
+      "21": {
+        "events": 18960887,
+        "failures": 129645,
+        "unique_source_accounts": 33408
+      },
+      "22": {
+        "events": 17984152,
+        "failures": 126543,
+        "unique_source_accounts": 36768
+      },
+      "23": {
+        "events": 16506811,
+        "failures": 95431,
+        "unique_source_accounts": 27559
+      },
+      "24": {
+        "events": 13828825,
+        "failures": 73347,
+        "unique_source_accounts": 17444
+      },
+      "25": {
+        "events": 13568097,
+        "failures": 69559,
+        "unique_source_accounts": 17143
+      },
+      "26": {
+        "events": 18557486,
+        "failures": 122492,
+        "unique_source_accounts": 33101
+      },
+      "27": {
+        "events": 19484787,
+        "failures": 104061,
+        "unique_source_accounts": 31171
+      },
+      "28": {
+        "events": 19065572,
+        "failures": 112308,
+        "unique_source_accounts": 31512
+      },
+      "29": {
+        "events": 18982718,
+        "failures": 146254,
+        "unique_source_accounts": 31387
+      },
+      "30": {
+        "events": 16598923,
+        "failures": 187420,
+        "unique_source_accounts": 26183
+      },
+      "31": {
+        "events": 14262407,
+        "failures": 142816,
+        "unique_source_accounts": 17711
+      },
+      "32": {
+        "events": 14126887,
+        "failures": 142236,
+        "unique_source_accounts": 17297
+      },
+      "33": {
+        "events": 18872907,
+        "failures": 170549,
+        "unique_source_accounts": 35273
+      },
+      "34": {
+        "events": 20412480,
+        "failures": 122814,
+        "unique_source_accounts": 34386
+      },
+      "35": {
+        "events": 20605236,
+        "failures": 140919,
+        "unique_source_accounts": 34221
+      },
+      "36": {
+        "events": 17336269,
+        "failures": 161464,
+        "unique_source_accounts": 33935
+      },
+      "37": {
+        "events": 16758459,
+        "failures": 159533,
+        "unique_source_accounts": 26187
+      },
+      "38": {
+        "events": 16466751,
+        "failures": 127232,
+        "unique_source_accounts": 16981
+      },
+      "39": {
+        "events": 16224501,
+        "failures": 125380,
+        "unique_source_accounts": 16354
+      },
+      "40": {
+        "events": 21956346,
+        "failures": 362354,
+        "unique_source_accounts": 35089
+      },
+      "41": {
+        "events": 23419607,
+        "failures": 568234,
+        "unique_source_accounts": 33131
+      },
+      "42": {
+        "events": 23648957,
+        "failures": 611331,
+        "unique_source_accounts": 32632
+      },
+      "43": {
+        "events": 22908249,
+        "failures": 681393,
+        "unique_source_accounts": 32746
+      },
+      "44": {
+        "events": 20054680,
+        "failures": 627228,
+        "unique_source_accounts": 26339
+      },
+      "45": {
+        "events": 17602032,
+        "failures": 575102,
+        "unique_source_accounts": 17902
+      },
+      "46": {
+        "events": 17468447,
+        "failures": 605551,
+        "unique_source_accounts": 17676
+      },
+      "47": {
+        "events": 17241468,
+        "failures": 596268,
+        "unique_source_accounts": 18274
+      },
+      "48": {
+        "events": 22687221,
+        "failures": 632598,
+        "unique_source_accounts": 34696
+      },
+      "49": {
+        "events": 25025364,
+        "failures": 533704,
+        "unique_source_accounts": 33482
+      },
+      "50": {
+        "events": 23393806,
+        "failures": 385950,
+        "unique_source_accounts": 42568
+      },
+      "51": {
+        "events": 18427229,
+        "failures": 211925,
+        "unique_source_accounts": 27654
+      },
+      "52": {
+        "events": 15154580,
+        "failures": 164413,
+        "unique_source_accounts": 16894
+      },
+      "53": {
+        "events": 15139718,
+        "failures": 221836,
+        "unique_source_accounts": 16897
+      },
+      "54": {
+        "events": 20288462,
+        "failures": 344415,
+        "unique_source_accounts": 33979
+      },
+      "55": {
+        "events": 21773181,
+        "failures": 353454,
+        "unique_source_accounts": 32639
+      },
+      "56": {
+        "events": 22422544,
+        "failures": 384662,
+        "unique_source_accounts": 32126
+      },
+      "57": {
+        "events": 22299648,
+        "failures": 351032,
+        "unique_source_accounts": 31635
+      }
+    }
+  },
+  "redteam": {
+    "events": 749,
+    "unique_users": 104,
+    "users_by_account_type": {
+      "user": 104
+    },
+    "first_event_seconds": 150885,
+    "last_event_seconds": 2557047,
+    "first_event_day": 1.7463541666666667,
+    "last_event_day": 29.59545138888889,
+    "unique_source_computers": 4,
+    "unique_destination_computers": 301,
+    "unique_computers": 305,
+    "events_per_day": {
+      "1": 10,
+      "2": 15,
+      "5": 21,
+      "6": 3,
+      "7": 1,
+      "8": 273,
+      "9": 15,
+      "12": 209,
+      "13": 81,
+      "14": 35,
+      "15": 26,
+      "20": 1,
+      "21": 4,
+      "22": 1,
+      "26": 26,
+      "27": 9,
+      "28": 3,
+      "29": 16
+    },
+    "users_per_day": {
+      "1": 4,
+      "2": 2,
+      "5": 4,
+      "6": 2,
+      "7": 1,
+      "8": 45,
+      "9": 1,
+      "12": 39,
+      "13": 22,
+      "14": 13,
+      "15": 14,
+      "20": 1,
+      "21": 2,
+      "22": 1,
+      "26": 19,
+      "27": 6,
+      "28": 2,
+      "29": 3
+    },
+    "events_outside_ingested_days": 0,
+    "user_days": 181,
+    "per_user_events": {
+      "median": 3.0,
+      "max": 118
+    },
+    "per_user_days_active": {
+      "median": 1.0,
+      "max": 13
+    },
+    "events_matched_exactly_in_auth": 735
+  },
+  "policies": {
+    "all_accounts": {
+      "account_types": [
+        "user",
+        "machine",
+        "anonymous",
+        "system",
+        "other"
+      ],
+      "accounts": 80553,
+      "account_days": 1604500,
+      "positive_accounts": 104,
+      "positive_account_days": 181,
+      "positive_rate_accounts": 0.0012910754410139908,
+      "positive_rate_account_days": 0.00011280772826425678,
+      "redteam_users_not_observed": 0
+    },
+    "exclude_machine_anonymous": {
+      "account_types": [
+        "user",
+        "system",
+        "other"
+      ],
+      "accounts": 50518,
+      "account_days": 906744,
+      "positive_accounts": 104,
+      "positive_account_days": 181,
+      "positive_rate_accounts": 0.002058672156459084,
+      "positive_rate_account_days": 0.0001996153269279973,
+      "redteam_users_not_observed": 0
+    },
+    "users_only": {
+      "account_types": [
+        "user"
+      ],
+      "accounts": 30342,
+      "account_days": 596172,
+      "positive_accounts": 104,
+      "positive_account_days": 181,
+      "positive_rate_accounts": 0.003427592116538132,
+      "positive_rate_account_days": 0.0003036036580047369,
+      "redteam_users_not_observed": 0
+    }
+  },
+  "window": {
+    "first_auth_day": 0,
+    "last_auth_day": 57,
+    "first_redteam_day": 1,
+    "last_redteam_day": 29,
+    "days_of_history_before_first_redteam_day": 1
+  }
+}

@@ -1,0 +1,18 @@
+# Keep the build context small and free of data and secrets.
+.git
+.venv
+**/__pycache__
+**/*.pyc
+.mypy_cache
+.pytest_cache
+.ruff_cache
+coverage.xml
+.coverage
+data
+results
+mlruns
+eval
+notebooks
+docs
+.env
+*.env

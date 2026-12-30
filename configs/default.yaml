@@ -1,0 +1,189 @@
+# SentinelGraph default configuration.
+# Every key mirrors a field in src/sentinelgraph/config/settings.py, where it is
+# validated. Any value can be overridden with an environment variable, e.g.
+#   SENTINELGRAPH_MODEL__CONTAMINATION=0.05
+# Relative paths resolve against the repository root.
+
+paths:
+  raw_dir: data/raw
+  processed_dir: data/processed
+  auth_file: data/raw/auth.txt.gz
+  redteam_file: data/raw/redteam.txt.gz
+  parquet_dir: data/parquet       # output of `sentinelgraph ingest`
+  results_dir: results            # reports and metrics
+  features_dir: data/features     # output of `sentinelgraph build-features`
+  graph_dir: data/graph           # output of `sentinelgraph build-graph`
+  attack_dir: data/attack         # output of `sentinelgraph attack-ingest`
+
+data:
+  nrows: null                     # null = read the whole file
+  include_machine_accounts: false # drop C123$ and ANONYMOUS LOGON accounts
+
+ingest:
+  block_size_mb: 8                # text per block (~120k LANL rows); peak memory ~65x this
+  compression: zstd
+  start_day: null                 # inclusive day range to keep; null = no limit
+  end_day: null
+  max_reject_samples: 1000        # rejected rows saved for inspection
+
+accounts:
+  user_pattern: "^U\\d+$"         # LANL human users look like U123
+  system_accounts: [SYSTEM, LOCAL SERVICE, NETWORK SERVICE]
+
+rules:
+  failed_login_threshold: 5
+  severity_thresholds:
+    CRITICAL: 20
+    HIGH: 10
+    MEDIUM: 5
+
+features:
+  risk_weights:                   # analyst-facing heuristic, not used by the model
+    failed_events: 5.0
+    failure_rate: 2.0
+    unique_source_computers: 3.0
+  bucket_seconds: 600             # burst window for failure bursts and burstiness
+  rare_host_max_users: 2          # a host is rare if at most this many users used it before
+  off_hours_min_share: 0.02       # hours below this share of a user's history are unusual
+  night_hours: 8                  # quietest hours of all earlier days count as night
+  weekend_days: [3, 4]            # day % 7; inferred from event volume (DATA_CARD.md)
+  z_std_floor: 1.0                # minimum std in z-scores against a user's own history
+
+model:
+  contamination: 0.02
+  n_estimators: 200
+  random_state: 42
+  features:
+    - total_events
+    - success_events
+    - failed_events
+    - failure_rate
+    - unique_source_computers
+    - unique_destination_computers
+    - unique_authentication_types
+    - unique_logon_types
+    - cross_user_events
+    - active_time_span
+
+evaluation:                       # Phase 3 harness; days are inclusive [first, last]
+  splits:
+    fit: [0, 7]
+    validate: [8, 14]
+    test: [15, 29]
+  population: users_only          # all_accounts | exclude_machine_anonymous | users_only
+  budgets: [10, 25, 50]           # alerts per day
+  seeds: [0, 1, 2, 3, 4]
+  bootstrap_samples: 1000         # resamples of users for confidence intervals
+  bootstrap_seed: 0
+  confidence: 0.95
+
+logging:
+  level: INFO
+  format: text                    # text | json
+
+graph:                            # Phase 5: graphs and the link-anomaly model
+  community_refresh_days: 7       # Louvain recomputed from earlier days every N days
+  louvain_resolution: 1.0
+  pagerank_damping: 0.85
+  hub_share: 0.01                 # top 1% of hosts by degree are hubs, not stepping stones
+  community_alpha: 1.0            # smoothing of the community term
+  path_edge_quantile: 0.9         # edge surprise threshold for attack paths (earlier days)
+  path_max_edges: 25              # hops drawn per attack path
+
+detectors:                        # Phase 6: detector suite and ensemble
+  lof_neighbors: 20
+  max_fit_rows: 20000             # LOF and autoencoder fit on a seeded sample of this size
+  autoencoder_hidden: [16, 4, 16] # bottleneck of 4
+  autoencoder_max_iter: 200
+  ensemble_weight_grid: [0.0, 1.0, 2.0]  # weights chosen on validation only
+  ensemble_min_members: 2
+
+explain:                          # Phase 7: alert explanations
+  detector: ecod                  # ecod or copod: additive, so contributions are exact
+  top_reasons: 5
+  history_days: 30                # the user's own baseline, from earlier days only
+  min_history_days: 3
+  report_alerts: 20               # highest-scored alerts written out per split
+  deletion_draws: 5               # random-feature draws in the deletion check
+
+attack:                           # Phase 8: retrieval over MITRE ATT&CK Enterprise
+  version: "20.2"                 # mitre/cti release tag; recorded with every result
+  url: https://raw.githubusercontent.com/mitre/cti/ATT%26CK-v{version}/enterprise-attack/enterprise-attack.json
+  sha256: 82ad877c34aa191782b1792af212b0efdd01c6bbe3d11fb570ad6765138bec49  # null to skip the check
+  chunk_words: 120                # chunks never cross a technique; the model reads 256 word pieces
+  chunk_overlap: 30
+  embedder: sentence-transformers/all-MiniLM-L6-v2
+  embedder_revision: 1110a243fdf4706b3f48f1d95db1a4f5529b4d41
+  reranker: cross-encoder/ms-marco-MiniLM-L6-v2
+  reranker_revision: 233902d25c440f23af6f7d6e94d2946bac0bee0a
+  batch_size: 64
+  use_hf_token: false             # the models are public; a stored, expired login would break downloads
+  bm25_k1: 1.5
+  bm25_b: 0.75
+  rrf_k: 60                       # reciprocal rank fusion constant
+  candidates: 100                 # techniques per retriever fed to fusion
+  rerank_candidates: 30           # fused techniques the cross-encoder reorders
+  top_k: 5
+  gold_file: eval/attack_gold.yaml
+  bootstrap_resamples: 1000
+  seed: 0
+
+agent:                            # Phase 9: investigation agent (grounded incident reports)
+  provider: template              # template (offline), anthropic, openai or ollama
+  model: null                     # null: claude-opus-5-6 for anthropic; required for openai/ollama
+  base_url: null                  # null: provider default (ollama: http://localhost:11434/v1)
+  effort: medium                  # anthropic only: low, medium, high, xhigh, max
+  anthropic_fallbacks: true       # let the API retry a refused request on another model
+  max_tokens: 16000
+  max_turns: 12                   # model calls per attempt
+  max_attempts: 3                 # first try + regenerations after a failed post-check
+  timeout_seconds: 300.0
+  timeline_limit: 60              # event rows (or groups of identical events) per call
+  timeline_max_days: 3
+  search_mode: hybrid_rerank      # falls back to bm25 without the rag extra
+  search_k: 5
+  weak_tail_share: 0.01           # weak signal: no high reason rarer than this in the fit window
+  label_sample: 30                # reports in the human labelling sheet
+  label_file: eval/reports_to_label.csv
+  seed: 0
+  prices:                         # USD per million tokens (input, output), list prices Dec 2026
+    claude-opus-5-6: [4.0, 20.0]
+    claude-opus-4-8: [5.0, 25.0]
+    claude-sonnet-5-6: [2.0, 10.0]
+    claude-haiku-5-5: [0.1, 0.5]
+
+stream:                           # Phase 10: streaming detection
+  broker: memory                  # memory (in-process) or kafka (Redpanda, docker-compose)
+  bootstrap_servers: localhost:19092
+  events_topic: auth-events
+  alerts_topic: alerts
+  group_id: sentinelgraph-scorer
+  batch_events: 5000              # events per message
+  speedup: 1000.0                 # replay speed-up over event time; 0: as fast as possible
+  start_day: null                 # null: first test day (earlier days warm up the state)
+  end_day: null                   # null: last test day
+  alerts_per_day: 50              # thresholds: this many alerted user-days per validation day
+  snapshot_hours: [1.0, 2.0, 4.0, 6.0, 9.0, 12.0, 15.0, 18.0, 21.0]  # partial-day detectors
+  max_hops_per_alert: 5
+  checkpoint: file                # none, file or redis: state snapshot at each day boundary
+  checkpoint_dir: data/stream
+  redis_url: redis://localhost:6379/0
+  redis_prefix: "sentinelgraph:checkpoint"
+  poll_timeout_seconds: 1.0
+  idle_timeout_seconds: 600.0     # the scorer stops after this long without messages
+
+tracking:                         # MLflow; only with `pip install -e .[tracking]`
+  enabled: true
+  uri: sqlite:///mlflow.db
+  experiment: sentinelgraph
+
+link_model:                       # Phase 5: learned link prediction (node2vec + logistic)
+  embedding_dim: 32
+  walks_per_node: 10
+  walk_length: 30
+  window: 5                       # skip-gram context window
+  p: 1.0                          # node2vec return parameter
+  q: 0.5                          # node2vec in-out parameter (< 1: walk outward)
+  epochs: 5
+  holdout_share: 0.2              # only for a one-day fit window
+  seed: 0

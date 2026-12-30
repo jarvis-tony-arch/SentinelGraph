@@ -1,0 +1,78 @@
+# Streaming detection (Phase 10): a Kafka-protocol broker (Redpanda), Redis for
+# the scorer's checkpoints, the replay producer and the streaming scorer. The
+# API and the dashboard are added in Phase 11.
+#
+#   docker compose up -d redpanda redis
+#   docker compose run --rm scorer        # warms up, then waits for events
+#   docker compose run --rm producer      # in another terminal
+#
+# or everything at once: docker compose up --build. `docker compose down -v`
+# starts the next run from scratch (the broker keeps no volume; Redis does). On the synthetic fixture,
+# append --synthetic to both commands. Data stays on the host: ./data and
+# ./results are mounted.
+name: sentinelgraph
+
+x-app: &app
+  build: .
+  image: sentinelgraph:0.11.0
+  # Write the mounted folders as your own user on Linux: SENTINELGRAPH_UID=$(id -u)
+  # SENTINELGRAPH_GID=$(id -g) docker compose ... (Docker Desktop maps it already).
+  user: "${SENTINELGRAPH_UID:-1000}:${SENTINELGRAPH_GID:-1000}"
+  volumes:
+    - ./data:/app/data
+    - ./results:/app/results
+  environment:
+    SENTINELGRAPH_STREAM__BROKER: kafka
+    SENTINELGRAPH_STREAM__BOOTSTRAP_SERVERS: redpanda:9092
+    SENTINELGRAPH_STREAM__REDIS_URL: redis://redis:6379/0
+  depends_on:
+    redpanda:
+      condition: service_healthy
+    redis:
+      condition: service_healthy
+
+services:
+  redpanda:
+    image: redpandadata/redpanda:v25.2.10
+    command:
+      - redpanda
+      - start
+      - --mode=dev-container
+      - --smp=1
+      - --memory=1G
+      - --kafka-addr=internal://0.0.0.0:9092,external://0.0.0.0:19092
+      - --advertise-kafka-addr=internal://redpanda:9092,external://localhost:19092
+    ports:
+      - "19092:19092"  # Kafka API for clients on the host (stream.bootstrap_servers)
+    healthcheck:
+      test: ["CMD", "rpk", "cluster", "health", "--exit-when-healthy"]
+      interval: 5s
+      timeout: 10s
+      retries: 20
+
+  redis:
+    image: redis:8.2-alpine
+    command: ["redis-server", "--appendonly", "yes"]  # checkpoints survive a restart
+    ports:
+      - "6379:6379"
+    volumes:
+      - redis-data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+  scorer:
+    <<: *app
+    command: ["stream", "--checkpoint", "redis"]
+
+  producer:
+    <<: *app
+    command: ["stream-produce"]
+    depends_on:
+      redpanda:
+        condition: service_healthy
+
+volumes:
+  redis-data:
