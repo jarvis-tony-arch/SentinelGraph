@@ -109,5 +109,5 @@ strict = true
 plugins = ["pydantic.mypy"]
 
 [[tool.mypy.overrides]]
-module = ["sklearn.*", "joblib.*", "pyarrow.*", "scipy.*", "networkx.*", "gensim.*", "pyod.*", "mlflow.*", "faiss.*", "sentence_transformers.*"]
+module = ["sklearn.*", "joblib.*", "pyarrow.*", "scipy.*", "networkx.*", "gensim.*", "pyod.*", "mlflow.*", "faiss.*", "sentence_transformers.*", "redis.*", "confluent_kafka.*"]
 ignore_missing_imports = true
